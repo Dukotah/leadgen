@@ -23,6 +23,7 @@ Public API:
     field_confidence(rec) -> dict                       # {field: verified|guessed|missing}
     load_do_not_contact(path_or_text, is_text=False) -> set[str]
     filter_new(records, seen_keys) -> list[dict]
+    normalize_category(raw, source="") -> str         # clean bucket or ""
 """
 
 from __future__ import annotations
@@ -611,3 +612,126 @@ def filter_new(records: list[dict], seen_keys: set[str]) -> list[dict]:
             continue
         out.append(rec)
     return out
+
+
+# ── category normalization ───────────────────────────────────────────────────
+
+# Clean output buckets the website builder + CRM understand. These mirror the
+# builder's themed vocabulary (see projects/Websites scripts/lib/facts.mjs
+# normCat — towing, cafe, plumbing, salon, landscaping, auto-repair, …) so a
+# normalized category lines up with a build theme and fallback art. Keep values
+# lowercase, hyphenated.
+#
+# Per-source vocab → bucket. Each source speaks a different dialect:
+#   OSM:      shop=<v>, craft=<v>, amenity=<v>, office=<v>  (we match the value)
+#   Overture: dotted/underscored category strings (e.g. "eat_and_drink.restaurant")
+#   NPI:      provider taxonomy descriptions ("Dentist", "Family Medicine")
+# We match on whole tokens / known substrings, not blind substring, so "bar"
+# in "barber" can't masquerade as a pub.
+_CATEGORY_BUCKETS: dict[str, tuple[str, ...]] = {
+    "restaurant": ("restaurant", "eat_and_drink", "food", "diner", "fast_food", "bistro", "eatery"),
+    "cafe": ("cafe", "coffee", "coffee_shop", "tea", "bakery", "patisserie"),
+    "bar": ("bar", "pub", "brewery", "winery", "wine", "brewpub", "taproom"),
+    "salon": (
+        "hairdresser",
+        "hair",
+        "salon",
+        "barber",
+        "beauty",
+        "nail",
+        "nails",
+        "spa",
+        "beauty_salon",
+    ),
+    "plumbing": ("plumber", "plumbing"),
+    "electrician": ("electrician", "electrical"),
+    "landscaping": ("landscaping", "landscape", "gardener", "lawn", "tree_service"),
+    "auto-repair": (
+        "car_repair",
+        "auto_repair",
+        "auto-repair",
+        "mechanic",
+        "garage",
+        "tyres",
+        "tires",
+        "body_shop",
+    ),
+    "towing": ("towing", "tow", "wrecker"),
+    "dentist": ("dentist", "dental", "orthodont", "endodont"),
+    "doctor": (
+        "doctor",
+        "doctors",
+        "physician",
+        "clinic",
+        "family medicine",
+        "internal medicine",
+        "pediatric",
+        "general practice",
+        "medical",
+    ),
+    "veterinary": ("veterinary", "vet", "animal_hospital"),
+    "pharmacy": ("pharmacy", "chemist", "drugstore"),
+    "fitness": ("fitness_centre", "fitness", "gym", "yoga", "pilates", "crossfit"),
+    "hotel": ("hotel", "motel", "guest_house", "lodging", "inn", "bed_and_breakfast"),
+    "retail": (
+        "shop",
+        "store",
+        "retail",
+        "boutique",
+        "clothes",
+        "grocery",
+        "supermarket",
+        "convenience",
+    ),
+    "professional-services": (
+        "office",
+        "lawyer",
+        "attorney",
+        "accountant",
+        "accounting",
+        "insurance",
+        "real_estate",
+        "realtor",
+        "consulting",
+        "financial",
+    ),
+    "pet-services": ("pet", "pet_grooming", "groomer", "kennel", "dog"),
+}
+
+
+def normalize_category(raw: str, source: str = "") -> str:
+    """Map a source's raw category vocabulary to ONE clean bucket.
+
+    Handles each source's dialect (OSM `shop=/craft=/amenity=` values, Overture
+    dotted category strings, NPI taxonomy descriptions). `source` is accepted for
+    future source-specific tuning but the matching is robust without it.
+
+    Returns a lowercase, hyphenated bucket (e.g. "auto-repair", "cafe",
+    "dentist") or "" when nothing recognizable is present. NEVER mutates or
+    returns the raw value — callers keep `category` (raw) untouched and store
+    this separately as `category_normalized`. Never raises.
+    """
+    if not raw:
+        return ""
+    s = str(raw).strip().lower()
+    if not s:
+        return ""
+    # OSM tags arrive as "k=v" — the value carries the meaning ("shop=bakery").
+    if "=" in s:
+        k, _, v = s.partition("=")
+        # a key-only OSM tag ("shop", "craft", "office") still maps via its key
+        s = v.strip() or k.strip()
+    # Overture/dotted/underscored: split into tokens we can match on so "bar" in
+    # "barber" can't masquerade as a pub. A multi-word taxonomy phrase ("family
+    # medicine") and an underscored compound source value ("car_repair") are
+    # matched as substrings; single words must match a whole token.
+    tokens = set(re.split(r"[^a-z0-9]+", s))
+    tokens.discard("")
+    for bucket, vocab in _CATEGORY_BUCKETS.items():
+        for term in vocab:
+            if " " in term or "_" in term:  # multi-word / compound phrase
+                if term in s:
+                    return bucket
+            elif term in tokens:  # single word: whole-token match
+                return bucket
+    return ""

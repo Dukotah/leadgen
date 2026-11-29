@@ -90,7 +90,7 @@ _DEMO = [
         {
             "name": "Sunrise Cafe",
             "category": "restaurant",
-            "website": "http://sunrisecafe.example",
+            "website": "https://sunrisecafe.example",
             "phone": "813-555-0103",
             "email": "",
             "address": "700 Channelside Dr",

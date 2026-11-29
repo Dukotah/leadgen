@@ -14,6 +14,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from .net import RateLimiter
+
 UA = os.environ.get(
     "LEADGEN_UA",
     "LeadGen/1.0 (+https://github.com/Dukotah/leadgen; lead-gen research tool)",
@@ -93,6 +95,24 @@ def is_weak_url(url: str) -> tuple[bool, str]:
     return False, ""
 
 
+# Courtesy controls shared by every homepage fetch: honour robots.txt and never
+# hit the same host faster than once per HOST_INTERVAL_S (enrichment visits many
+# distinct hosts in parallel, so this costs nothing in practice).
+HOST_INTERVAL_S = float(os.environ.get("LEADGEN_HOST_INTERVAL", "1.0"))
+_LIMITER = RateLimiter(HOST_INTERVAL_S)
+
+
+def polite_get(url: str, timeout: int = AUDIT_TIMEOUT) -> requests.Response | None:
+    """GET with the project UA, robots.txt respected, per-host pacing. Returns
+    None when robots.txt forbids the fetch; transport errors propagate."""
+    from . import robots  # local import: robots imports UA/hostname from here
+
+    if not robots.allowed(url):
+        return None
+    _LIMITER.wait(hostname(url))
+    return requests.get(url, headers={"User-Agent": UA}, timeout=timeout, allow_redirects=True)
+
+
 def fetch(url: str, timeout: int = AUDIT_TIMEOUT) -> requests.Response | None:
     """GET a URL politely; return the Response or None on any failure."""
     if not url:
@@ -100,7 +120,7 @@ def fetch(url: str, timeout: int = AUDIT_TIMEOUT) -> requests.Response | None:
     if not url.startswith("http"):
         url = "http://" + url
     try:
-        return requests.get(url, headers={"User-Agent": UA}, timeout=timeout, allow_redirects=True)
+        return polite_get(url, timeout=timeout)
     except Exception:
         return None
 
@@ -118,6 +138,7 @@ def _blank_audit() -> dict:
         "title": "",
         "size_kb": None,
         "html": "",
+        "final_url": "",
         "audit_notes": [],
     }
 
@@ -135,6 +156,7 @@ def audit_from_html(
     out["https"] = (final_url or "").startswith("https://")
     out["load_ms"] = load_ms
     out["html"] = html or ""
+    out["final_url"] = final_url or ""
     out["size_kb"] = round(len((html or "").encode("utf-8", "replace")) / 1024, 1)
     low = (html or "")[:50000].lower()
     if 'name="viewport"' in low:
@@ -178,9 +200,10 @@ def audit_website(url: str) -> dict:
     out["https"] = url.startswith("https://")
     try:
         t0 = time.time()
-        r = requests.get(
-            url, headers={"User-Agent": UA}, timeout=AUDIT_TIMEOUT, allow_redirects=True
-        )
+        r = polite_get(url, timeout=AUDIT_TIMEOUT)
+        if r is None:
+            out["audit_notes"].append("Skipped: robots.txt disallows")
+            return out
         ms = int((time.time() - t0) * 1000)
         return audit_from_html(r.text, r.url, reachable=r.status_code < 400, load_ms=ms)
     except requests.exceptions.SSLError:

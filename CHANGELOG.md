@@ -4,7 +4,44 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project aims for
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] - Unreleased
+
+The "reliable leads" release: every row that reaches the CRM CSV is qualified,
+its email is verified, and it carries a stable identity. Still free, still no
+API keys.
+
+### Added
+- **Qualify gate** (`leadgen/qualify.py`, `Vertical.qualify_fn`, `--no-qualify`,
+  `--strict`). Separates undeniable web problems from suspects and drops clean
+  sites before export; the verdict is recorded on every lead.
+- **Email gate** (`leadgen/email_rules.py`, `leadgen/deliverability.py`,
+  `--no-verify-emails`, `--smtp-probe`). Blocked TLDs, the wrong-organization
+  rule and a key-free MX lookup; rejects move to `email_rejected`. Optional SMTP
+  mailbox probe with catch-all detection, off unless you configure your own HELO
+  / MAIL FROM. `python -m leadgen.deliverability` filters an existing CSV.
+- **Stable identity** (`leadgen/identity.py`): `id` from the source's durable key
+  (Overture GERS id, OSM node/way, NPI number, Foursquare place id, Wikidata QID)
+  plus a content `fingerprint`; both on every exported row.
+- **Extractor registry** (`leadgen/extractors/`): owner, email, socials, hours,
+  services, reviews, photos, founding year/team size and an accessibility score,
+  all parsed from the already-fetched homepage. Drop in a file to add one.
+- **Wide CRM CSV**: `<stem>_crm.csv` now appends identity, verification,
+  qualification, enrichment and site-audit columns to every vertical's own
+  columns. Documented in `docs/CRM_HANDOFF.md`. The XLSX stays lean.
+- **Politeness**: robots.txt honoured (`leadgen/robots.py`, fail-open,
+  `LEADGEN_IGNORE_ROBOTS=1` to bypass) and per-host pacing
+  (`LEADGEN_HOST_INTERVAL`, default 1s) on every homepage fetch.
+- **Source reliability**: Socrata / NPI / ArcGIS requests retry transient
+  failures with backoff; Overture release detection validates the pinned
+  fallback instead of silently streaming a dead release.
+- `--demo` CLI flag; `category_normalized` and `phone_e164` on every lead.
+- `dnspython` is a core dependency (MX lookups).
+
+### Changed
+- `web_design` now derives tier and keep/drop from the same `qualify.assess`
+  facts: HTTP-only is undeniable (Tier A), DIY/slow/no-viewport are provisional
+  (Tier B, `needs_render`), clean HTTPS sites are dropped by the gate.
+- The demo cafe is served over HTTPS so the demo shows a provisional lead.
 
 ### Fixed
 - **Python 3.10 support** — the CLI imported `tomllib` (3.11+) unconditionally, so
@@ -93,5 +130,5 @@ The first release. A universal, **key-free** local-business lead engine.
   GUI end-to-end test. The repo ships **no scraped data** (enforced by
   `.gitignore`).
 
-[Unreleased]: https://github.com/Dukotah/leadgen/compare/v1.0.0...HEAD
+[1.1.0]: https://github.com/Dukotah/leadgen/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/Dukotah/leadgen/releases/tag/v1.0.0

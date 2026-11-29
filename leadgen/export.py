@@ -8,6 +8,84 @@ from __future__ import annotations
 
 import csv
 
+# Shared columns appended to EVERY vertical's wide CRM CSV (<stem>_crm.csv), so
+# a CRM import gets identity, verification and the enrichment facts without any
+# vertical editing its own COLUMNS. Each tuple is (CSV header, record key); a
+# field absent on a lead writes "". The XLSX keeps the vertical's lean column set.
+# The full dictionary lives in docs/CRM_HANDOFF.md — keep the two in sync.
+ENRICHED_COLUMNS: list[tuple[str, str]] = [
+    # --- identity (dedupe on these, never on the name) ---
+    ("id", "id"),
+    ("fingerprint", "fingerprint"),
+    ("source_id", "source_id"),
+    # --- contact + verification ---
+    ("Email", "email"),
+    ("email_status", "email_status"),
+    ("email_reason", "email_reason"),
+    ("email_rejected", "email_rejected"),
+    ("Phone (E.164)", "phone_e164"),
+    ("State", "state"),
+    ("Zip", "zip"),
+    ("Latitude", "lat"),
+    ("Longitude", "lon"),
+    # --- qualification ---
+    ("qualified", "qualified"),
+    ("qualify_reason", "qualify_reason"),
+    ("Confidence", "confidence"),
+    ("Needs render", "needs_render"),
+    # --- people ---
+    ("owner_name", "owner_name"),
+    ("Owner Title", "owner_title"),
+    # --- socials ---
+    ("facebook", "facebook"),
+    ("instagram", "instagram"),
+    ("linkedin", "linkedin"),
+    ("twitter", "twitter"),
+    ("youtube", "youtube"),
+    # --- depth from the homepage ---
+    ("Hours", "hours"),
+    ("Services", "services"),
+    ("Service Descriptions", "service_descriptions"),
+    ("Reviews Rating", "reviews_rating"),
+    ("Reviews Count", "reviews_count"),
+    ("Reviews Quotes", "reviews_quotes"),
+    ("Photo URLs", "photo_urls"),
+    ("Founded Year", "founded_year"),
+    ("Team Size", "team_size"),
+    ("Category (normalized)", "category_normalized"),
+    # --- site audit passthrough ---
+    ("site_reachable", "site_reachable"),
+    ("has_https", "has_https"),
+    ("mobile_friendly", "mobile_friendly"),
+    ("site_platform", "site_platform"),
+    ("load_ms", "load_ms"),
+    # --- accessibility signal ---
+    ("a11y_score", "a11y_score"),
+    ("a11y_violations", "a11y_violations"),
+    ("a11y_severity", "a11y_severity"),
+    ("a11y_top_issues", "a11y_top_issues"),
+    # --- provenance ---
+    ("Suppressed by", "suppressed_by"),
+    ("Enrich error", "enrich_error"),
+]
+
+
+def enriched_columns(base_columns: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Append ENRICHED_COLUMNS to a vertical's base columns for the wide CRM CSV.
+
+    De-duplicated by record key (a vertical that already exports, say, "email"
+    keeps its own column and is not given a duplicate), order-preserving: base
+    columns first, then any enrichment column whose key isn't already present.
+    """
+    out = list(base_columns or [])
+    have = {k for _, k in out}
+    for header, key in ENRICHED_COLUMNS:
+        if key in have:
+            continue
+        have.add(key)
+        out.append((header, key))
+    return out
+
 
 def write_csv(leads: list[dict], columns: list[tuple[str, str]], path: str) -> str:
     with open(path, "w", newline="", encoding="utf-8") as f:
@@ -59,7 +137,10 @@ def write_xlsx(
 
 
 def write_outputs(leads, columns, stem: str, log=print) -> tuple[str, str]:
-    csv_path = write_csv(leads, columns, f"{stem}_crm.csv")
+    # The CRM CSV is the WIDE file: the vertical's own columns plus the shared
+    # identity / verification / enrichment columns a CRM import consumes. The
+    # XLSX keeps the vertical's lean, human-readable column set for review.
+    csv_path = write_csv(leads, enriched_columns(columns), f"{stem}_crm.csv")
     log(f"  -> {csv_path}")
     xlsx_path = write_xlsx(leads, columns, f"{stem}.xlsx")
     log(f"  -> {xlsx_path}")

@@ -134,7 +134,9 @@ def main():
             break
         time.sleep(0.2)
     assert p["done"] and not p["error"], f"demo failed: {p.get('error')}"
-    assert p["stats"]["total"] == 5, p["stats"]
+    # The qualify gate drops demo businesses with no web problem. This test's fake
+    # audit marks every reachable site clean, so the dental office AND the cafe go.
+    assert p["stats"]["total"] == 3, p["stats"]
     names = [lead["name"] for lead in p["leads"]]
     assert names[0] == "Summit Plumbing Co", names
     print("PASS demo mode:", p["stats"])
@@ -155,7 +157,7 @@ def main():
             break
         time.sleep(0.2)
     got = [lead["name"] for lead in p["leads"]]
-    assert "Summit Plumbing Co" not in got and p["stats"]["total"] == 4, (p["stats"], got)
+    assert "Summit Plumbing Co" not in got and p["stats"]["total"] == 2, (p["stats"], got)
     print("PASS demo + CRM dedupe:", p["stats"])
 
     # Missing market without demo → friendly validation error.

@@ -79,34 +79,61 @@ pip install -e ".[dev,gui]"
 python -m leadgen --list                      # show available verticals
 python -m leadgen --vertical web_design --market austin_tx --out austin_web
 python -m leadgen --vertical web_design --market "Boulder, Colorado" --sources overture osm
+python -m leadgen --vertical web_design --market austin_tx --strict        # undeniable problems only
+python -m leadgen --vertical web_design --market austin_tx --no-qualify    # keep every business
+python -m leadgen --vertical web_design --market austin_tx --count         # size the pull first
 ```
+
+Useful flags: `--no-verify-emails` skips the email gate, `--smtp-probe` adds the
+SMTP mailbox check (needs outbound port 25 and `LEADGEN_SMTP_HELO` /
+`LEADGEN_SMTP_FROM` set to a domain you control), `--format jsonl json vcard
+report per-tier` writes extra outputs, `--json-summary` prints a machine-readable
+summary for scripts.
 
 A market is either a **saved key** (`austin_tx`, `phoenix_az`, `tampa_fl`,
 `sonoma_county_ca`) or **any place name we geocode on the fly** (`"Boulder, Colorado"`).
-Output: `<stem>_crm.csv` (flat, import-ready) and `<stem>.xlsx` (Tier A/B/C colored,
-with score, reason, and a suggested opener per lead).
+Output: `<stem>_crm.csv` (wide, import-ready: identity, verification and every
+enrichment column — see [`docs/CRM_HANDOFF.md`](docs/CRM_HANDOFF.md)) and
+`<stem>.xlsx` (the vertical's lean review sheet, Tier A/B/C colored).
 
 ### See it work with zero setup
 
 ```bash
-python -c "from leadgen import get_vertical, run_pipeline; \
-run_pipeline(get_vertical('web_design'), market='(demo)', demo=True)"
+python -m leadgen --demo --out demo
 ```
 
 Demo mode runs the full pipeline on five bundled sample businesses **offline** —
-no network — so you see real tiered output before your first live scrape:
+no network — so you see real output before your first live run:
 
 ```text
- Tier  Score  Business               Why it's a lead
- ────  ─────  ─────────────────────  ───────────────────────────────────────────
-  A      64   Summit Plumbing Co     NO WEBSITE; phone listed
-  A      54   Old Town Auto Repair   site unreachable; phone listed
-  B      48   Sunrise Cafe           no HTTPS; not mobile-friendly; DIY (Wix)
-  A      44   Bella Hair Studio      social-only (facebook.com); phone listed
-  C       4   Evergreen Dental       real site, no obvious issues
+ Tier  Score  Confidence   Business               Why it's a lead
+ ────  ─────  ───────────  ─────────────────────  ─────────────────────────────────────
+  A      64   undeniable   Summit Plumbing Co     NO WEBSITE; phone listed
+  A      54   undeniable   Old Town Auto Repair   site unreachable / dead; phone listed
+  A      49   undeniable   Bella Hair Studio      social/directory only (facebook.com); phone listed
+  B      30   provisional  Sunrise Cafe           maybe not mobile-friendly; DIY builder (Wix); needs render to confirm
+              — dropped —  Evergreen Dental       reachable HTTPS site, no obvious issues
 ```
 
-Each lead also gets a phone, website, address, and a suggested opener in the CSV/XLSX.
+The fifth business never reaches the export: the **qualify gate** drops leads with
+no real problem so your CRM only receives businesses worth a call. Pass
+`--no-qualify` to keep everything, or `--strict` to keep only the undeniable ones.
+
+### What makes a lead "reliable" here
+
+Every row that reaches `<stem>_crm.csv` has been through five checks, all free and
+key-less:
+
+| Check | What it does | Where |
+|---|---|---|
+| **Qualify gate** | Separates *undeniable* problems (no site, social-only, dead, HTTP-only, broken SSL) from *suspects* (no viewport tag, slow, DIY builder, stale footer) and drops clean sites. Suspects are kept but flagged `needs_render`. | `leadgen/qualify.py` |
+| **Email gate** | Never `.gov/.edu/.mil`. The address must belong to the business (its own domain or a personal mailbox), not the web agency or directory that published it. Then a DNS MX lookup drops domains that cannot receive mail. Rejects move to `email_rejected`; `email` only ever holds something you could send to. Optional SMTP mailbox probe. | `leadgen/email_rules.py`, `leadgen/deliverability.py` |
+| **Stable identity** | `id` is the source's durable key (Overture GERS id, OSM node/way, NPI number) namespaced by source, with a name+phone fallback; `fingerprint` is a content hash that survives re-runs. Dedupe on these, never on the name. | `leadgen/identity.py` |
+| **Extractors** | Owner / decision-maker, socials, hours, services, reviews, photos, founding year, team size and an accessibility score, all parsed from the one homepage the audit already fetched. Drop a file in `leadgen/extractors/` to add one. | `leadgen/extractors/` |
+| **Politeness** | One homepage fetch per business, an identifiable user agent (`LEADGEN_UA`), robots.txt honoured, and at most one request per second per host. | `leadgen/robots.py`, `leadgen/audit.py` |
+
+The CSV columns a CRM should import are documented in
+[`docs/CRM_HANDOFF.md`](docs/CRM_HANDOFF.md).
 
 ### Point-and-click GUI
 
@@ -198,7 +225,8 @@ register(
 ```
 
 Optional hooks: `enrich_fn` (visit each site for more signal), `opener_fn` (draft
-a pitch), `suppression_fn` (drop businesses already served by a competitor). The
+a pitch), `suppression_fn` (drop businesses already served by a competitor),
+`qualify_fn` (decide which leads are really in need — see the gate above). The
 full walkthrough — including the optional website-audit and competitor-suppression
 helpers — is in **[`docs/ADD_A_VERTICAL.md`](docs/ADD_A_VERTICAL.md)**, and
 [`leadgen/verticals/web_design.py`](leadgen/verticals/web_design.py) is the
@@ -213,7 +241,7 @@ Python 3.10–3.13 across Linux, macOS and Windows, plus CodeQL:
 
 ```bash
 pip install -e ".[dev,gui]"
-pytest                          # engine suite (228 tests, <1s)
+pytest                          # engine suite (~300 offline tests, ~1s)
 python gui/test_gui.py          # GUI end-to-end; skips cleanly if Flask isn't installed
 ruff check . && ruff format --check .
 mypy leadgen
@@ -242,6 +270,7 @@ Full guidance, per-source licenses, and attribution notes: [`docs/RESPONSIBLE_US
 
 ## More docs
 
+- [`docs/CRM_HANDOFF.md`](docs/CRM_HANDOFF.md) — the CSV contract: every column, how to dedupe, how to import
 - [`docs/COOKBOOK.md`](docs/COOKBOOK.md) — worked recipes, one per use case
 - [`docs/ADD_A_VERTICAL.md`](docs/ADD_A_VERTICAL.md) — build your own vertical
 - [`docs/RESPONSIBLE_USE.md`](docs/RESPONSIBLE_USE.md) — licenses, attribution, anti-spam

@@ -134,6 +134,28 @@ Suppressed leads are flagged and sunk in scoring — kept (not deleted) so you c
 re-approach when a contract lapses. The engine sets `rec["suppressed"]` /
 `rec["suppressed_by"]` before calling your `score_fn`.
 
+## Optional: the qualify gate (`qualify_fn`)
+
+The pipeline can drop leads that are not really in need before they reach the
+export. Point `qualify_fn` at the shared gate and your tier and your keep/drop
+verdict are always derived from the same facts:
+
+```python
+from .. import qualify
+
+
+def _qualify(rec, *, strict=False):
+    return qualify.qualifies(rec, strict=strict)
+```
+
+`qualify.assess(rec)` classifies a lead as **undeniable** (no website,
+social/directory-only, dead site, broken SSL, HTTP-only), **provisional** (a
+suspected problem from brittle HTML signals: no viewport tag, slow fetch, DIY
+builder, stale footer year) or **none**. Undeniable keeps, none drops, provisional
+keeps-but-flags (`needs_render = yes`) unless the run is `--strict`. The verdict is
+written to `qualified` / `qualify_reason` on every lead, kept or dropped, so the
+funnel stays auditable. Verticals without a `qualify_fn` keep every lead.
+
 ## Register it
 
 ```python

@@ -37,7 +37,7 @@ def test_web_design_no_site_is_tier_a():
 def test_web_design_social_only_is_tier_a():
     v = get_vertical("web_design")
     score, tier, why = v.score({"name": "Bella Hair", "website": "https://facebook.com/bella"})
-    assert tier == "A" and "non-site link" in why
+    assert tier == "A" and "social/directory only" in why
 
 
 def test_web_design_clean_site_is_tier_c():
@@ -51,7 +51,9 @@ def test_web_design_clean_site_is_tier_c():
     assert tier == "C" and "no obvious issues" in why
 
 
-def test_web_design_diy_http_site_is_tier_b():
+def test_web_design_http_only_is_tier_a():
+    # HTTP-only is an undeniable, owner-visible defect (Chrome shows "Not secure"),
+    # so it tiers A — the "no HTTPS" headline wins over softer signals like the builder.
     v = get_vertical("web_design")
     rec = {
         "name": "Joe's Diner",
@@ -59,7 +61,28 @@ def test_web_design_diy_http_site_is_tier_b():
         "audit": {"reachable": True, "https": False, "mobile_viewport": False, "builder": "Wix"},
     }
     score, tier, why = v.score(rec)
-    assert tier == "B" and "no HTTPS" in why and "Wix" in why
+    assert tier == "A" and "no HTTPS" in why
+
+
+def test_web_design_https_suspect_is_tier_b_needs_render():
+    # A reachable HTTPS site whose only flags are brittle HTML guesses (Wix builder,
+    # no viewport meta) is a *suspect*, not a proven bad site: tier B, flagged for a
+    # render before we trust it.
+    v = get_vertical("web_design")
+    rec = {
+        "name": "Sunrise Cafe",
+        "website": "https://sunrise.example",
+        "audit": {
+            "reachable": True,
+            "https": True,
+            "mobile_viewport": False,
+            "builder": "Wix",
+            "html": "",
+        },
+    }
+    score, tier, why = v.score(rec)
+    assert tier == "B" and "Wix" in why and "needs render" in why
+    assert rec["needs_render"] == "yes" and rec["confidence"] == "provisional"
 
 
 def test_suppression_parsing():

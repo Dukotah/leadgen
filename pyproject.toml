@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leadgen"
-version = "1.0.0"
+version = "1.1.0"
 description = "A universal, key-free local-business lead-generation engine: collect → enrich → score → suppress → export, driven by swappable verticals."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -32,6 +32,8 @@ dependencies = [
     "requests>=2.31",
     "openpyxl>=3.1",
     "duckdb>=0.9",
+    # Key-free email verification: MX lookups (leadgen/deliverability.py).
+    "dnspython>=2.6",
     # leadgen.toml parsing: tomllib is stdlib from 3.11; tomli backfills 3.10.
     "tomli>=2.0; python_version < '3.11'",
 ]
@@ -70,7 +72,7 @@ addopts = "-q"
 
 [tool.setuptools]
 # Standard flat layout: the leadgen/ directory IS the package. No src-layout.
-packages = ["leadgen", "leadgen.verticals", "leadgen.tests"]
+packages = ["leadgen", "leadgen.verticals", "leadgen.extractors", "leadgen.tests"]
 
 [tool.ruff]
 line-length = 100

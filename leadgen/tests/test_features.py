@@ -16,21 +16,35 @@ from leadgen.pipeline import load_crm_names
 def test_demo_mode_runs_offline_and_tiers():
     v = get_vertical("web_design")
     leads = run_pipeline(v, market="(demo)", demo=True, enrich=True, log=lambda *_: None)
-    assert len(leads) == 5, f"expected 5 demo leads, got {len(leads)}"
-    # every lead got scored + an opener
-    assert all("tier" in r and "opener" in r for r in leads)
+    # the clean modern site (Evergreen Dental) is "no obvious issues" — the qualify
+    # gate drops it before demo-building, so 4 of the 5 demo businesses survive.
+    assert len(leads) == 4, f"expected 4 qualified demo leads, got {len(leads)}"
+    names = {lead["name"] for lead in leads}
+    assert "Evergreen Dental" not in names, "clean site should be gated out"
+    # every lead got scored + an opener + a qualify verdict
+    assert all("tier" in r and "opener" in r and r.get("qualified") == "yes" for r in leads)
     # the no-website business should be the top lead
     assert leads[0]["name"] == "Summit Plumbing Co", [lead["name"] for lead in leads]
     assert "NO WEBSITE" in leads[0]["why"]
-    # the Wix/HTTP cafe was audited offline and flagged DIY → Tier B
+    # the Wix cafe is now an HTTPS suspect: Tier B, flagged for a render to confirm
     cafe = next(r for r in leads if r["name"] == "Sunrise Cafe")
     assert cafe["tier"] == "B" and cafe["audit"]["builder"] == "Wix"
-    # the clean modern site lands in Tier C with no obvious issues
-    dental = next(r for r in leads if r["name"] == "Evergreen Dental")
-    assert dental["tier"] == "C" and "no obvious issues" in dental["why"]
-    # the unreachable site is Tier A
+    assert cafe["needs_render"] == "yes" and cafe["confidence"] == "provisional"
+    # the unreachable site is an undeniable Tier A
     auto = next(r for r in leads if r["name"] == "Old Town Auto Repair")
     assert auto["tier"] == "A" and "unreachable" in auto["why"]
+
+
+def test_demo_mode_keeps_clean_site_when_gate_off():
+    # With qualify=False the gate is bypassed, so the clean Tier-C site is retained —
+    # proving the drop is the gate's doing, not the scorer's.
+    v = get_vertical("web_design")
+    leads = run_pipeline(
+        v, market="(demo)", demo=True, enrich=True, qualify=False, log=lambda *_: None
+    )
+    assert len(leads) == 5
+    dental = next(r for r in leads if r["name"] == "Evergreen Dental")
+    assert dental["tier"] == "C" and "no obvious issues" in dental["why"]
 
 
 def test_crm_dedupe_removes_existing():

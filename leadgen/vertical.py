@@ -12,6 +12,7 @@ Hook functions all take/return plain dicts so verticals stay simple and testable
     score_fn(rec)        -> (score:int, tier:str, reasons:str)     (required)
     opener_fn(rec)       -> str  call/email opener                 (optional)
     suppression_fn(cfg)  -> {normalized_name: competitor_label}    (optional)
+    qualify_fn(rec)      -> (keep:bool, reason:str) gate verdict   (optional)
 """
 
 from __future__ import annotations
@@ -36,6 +37,11 @@ class Vertical:
     opener_fn: Callable[[dict], str] | None = None
     suppression_fn: Callable[[dict], dict[str, str]] | None = None
 
+    # Qualification gate: (rec) -> (keep, reason). When set, the pipeline drops
+    # leads it rejects before export, so a CRM never receives a business that is
+    # not really in need. None = keep every lead (backward-compatible default).
+    qualify_fn: Callable[..., tuple[bool, str]] | None = None
+
     # --- config blob passed to hooks (fingerprints, competitor seeds, weights…) ---
     config: dict = field(default_factory=dict)
 
@@ -54,6 +60,18 @@ class Vertical:
         if not self.score_fn:
             raise ValueError(f"vertical '{self.key}' has no score_fn")
         return self.score_fn(rec)
+
+    def qualify(self, rec: dict, *, strict: bool = False) -> tuple[bool, str]:
+        """(keep, reason) gate verdict. No qualify_fn -> keep everything.
+
+        Forwards `strict` when the hook accepts it (the shared qualify.qualifies
+        does) and falls back to the bare (rec) call otherwise."""
+        if not self.qualify_fn:
+            return True, ""
+        try:
+            return self.qualify_fn(rec, strict=strict)
+        except TypeError:
+            return self.qualify_fn(rec)
 
 
 # ---- registry ----

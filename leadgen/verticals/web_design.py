@@ -13,55 +13,42 @@ from ctx, so `--demo` / the GUI "Try a demo" button need no network.
 
 from __future__ import annotations
 
-from .. import Vertical, register
-from ..audit import DIY_BUILDERS, is_weak_url
+from .. import Vertical, qualify, register
+from ..audit import DIY_BUILDERS
 from ._common import BROAD_OSM_TAGS, audit_enrich
 
 CONFIG = {"diy_builders": DIY_BUILDERS}
 
+# Confidence level -> outreach tier. Undeniable problems (no site, social-only,
+# dead, no-HTTPS) are the easy sell and rank A. Suspected problems from brittle
+# HTML signals are held at B and flagged "needs render" — never trusted as proven
+# until a browser render confirms them (see qualify.render_confirms). A clean HTTPS site is C and the
+# qualify gate drops it before it reaches the export.
+_TIER = {qualify.UNDENIABLE: "A", qualify.PROVISIONAL: "B", qualify.NONE: "C"}
+
 
 def _score(rec: dict) -> tuple[int, str, str]:
-    score, reasons = 0, []
-    site = rec.get("website") or ""
-    weak, why = is_weak_url(site)
-    audit = rec.get("audit") or {}
-    if not site:
-        score += 60
-        reasons.append("NO WEBSITE")
-        tier = "A"
-    elif weak:
-        score += 40
-        reasons.append(f"non-site link ({why})")
-        tier = "A"
-    else:
-        tier = "C"
-        if not audit.get("reachable"):
-            score += 50
-            reasons.append("site unreachable")
-            tier = "A"
-        else:
-            if not audit.get("https"):
-                score += 18
-                reasons.append("no HTTPS")
-                tier = "B"
-            if not audit.get("mobile_viewport"):
-                score += 14
-                reasons.append("not mobile-friendly")
-                tier = "B"
-            if (audit.get("load_ms") or 0) > 4000:
-                score += 10
-                reasons.append(f"slow ({audit['load_ms']}ms)")
-                tier = "B"
-            if audit.get("builder") in CONFIG["diy_builders"]:
-                score += 12
-                reasons.append(f"DIY ({audit['builder']})")
-                tier = "B"
-            if not reasons:
-                reasons.append("real site, no obvious issues")
+    """Tier + reasons from the shared qualify.assess, so the score and the gate's
+    keep/drop verdict are always derived from the same facts and can't disagree."""
+    a = qualify.assess(rec)
+    score = a["points"]
+    reasons = list(a["reasons"])
+    tier = _TIER.get(a["level"], "C")
+    pending_render = a["needs_render"] and qualify.render_confirms(rec) is None
+    if pending_render:
+        reasons.append("needs render to confirm")
     if rec.get("phone"):
         score += 4
         reasons.append("phone listed")
+    # Surface the confidence level + render-pending flag for the export columns
+    # (display only; the keep/drop decision lives in the qualify gate).
+    rec["confidence"] = a["level"]
+    rec["needs_render"] = "yes" if pending_render else "no"
     return score, tier, "; ".join(reasons)
+
+
+def _qualify(rec: dict, *, strict: bool = False) -> tuple[bool, str]:
+    return qualify.qualifies(rec, strict=strict)
 
 
 def _opener(rec: dict) -> str:
@@ -78,6 +65,8 @@ def _opener(rec: dict) -> str:
 COLUMNS = [
     ("Tier", "tier"),
     ("Score", "score"),
+    ("Confidence", "confidence"),
+    ("Needs render", "needs_render"),
     ("Business", "name"),
     ("Category", "category"),
     ("City", "city"),
@@ -95,8 +84,9 @@ register(
         key="web_design",
         label="Local businesses that need a website",
         description=(
-            "Finds local businesses with no website, a social-only page, or "
-            "a weak/outdated site — good prospects for web-design work."
+            "Finds local businesses with an undeniable web problem — no "
+            "website, a social-only page, a dead/insecure site — plus "
+            "render-checkable suspects, and drops clean sites."
         ),
         overture_categories=[],  # all categories; broad by design
         osm_tags=BROAD_OSM_TAGS,
@@ -104,6 +94,7 @@ register(
         score_fn=_score,
         enrich_fn=audit_enrich,
         opener_fn=_opener,
+        qualify_fn=_qualify,
         config=CONFIG,
         columns=COLUMNS,
     )

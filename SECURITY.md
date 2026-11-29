@@ -30,8 +30,11 @@ connections, and stores no credentials — it is **key-free** by design. Its onl
 network activity is **outbound requests** to open public data sources (Overture,
 OpenStreetMap/Overpass, Socrata, NPI, ArcGIS, the Foursquare open mirror) and a
 single polite fetch of each prospect's own homepage during the website audit
-(identify yourself via the `LEADGEN_UA` environment variable). It does not query
-search engines.
+(robots.txt honoured, one request per second per host, identify yourself via the
+`LEADGEN_UA` environment variable), DNS MX lookups for the email gate, and, only
+when you opt in with `--smtp-probe` and your own `LEADGEN_SMTP_HELO` /
+`LEADGEN_SMTP_FROM`, one SMTP `RCPT TO` conversation per custom-domain address.
+It does not query search engines.
 
 The optional GUI/desktop app serves a local web UI bound to localhost for your own
 use; don't expose it to untrusted networks.

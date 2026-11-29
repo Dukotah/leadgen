@@ -234,6 +234,7 @@ def wikidata_collect(bbox, limit=None, log=print) -> list[dict]:
                 "lat": lat,
                 "lon": lon,
                 "source": "wikidata",
+                "source_id": (item_uri or "").rsplit("/", 1)[-1],
                 "source_url": item_uri,
             }
         )

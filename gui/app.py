@@ -88,6 +88,10 @@ def run_job(job_id: str, params: dict):
             config_override=override or None,
             exclude_names=exclude,
             demo=demo,
+            # Qualify gate + email gate are on by default; the form can switch them off.
+            qualify=bool(params.get("qualify", True)),
+            qualify_strict=bool(params.get("strict", False)),
+            verify_emails=bool(params.get("verify_emails", True)),
             log=log,
         )
 

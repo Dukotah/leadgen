@@ -204,3 +204,33 @@ class ScoreBuilder:
         score100 = normalize_score(self._raw, max_raw)
         tier = tier_from_score(score100)
         return score100, tier, self.reasons_str(), self.tags()
+
+
+# ── audit passthrough ───────────────────────────────────────────────────────────
+
+
+def audit_passthrough(rec: dict) -> dict:
+    """Lift the site-audit facts onto flat record keys the wide CRM export reads
+    (so they are not buried in rec["audit"]).
+
+    Returns site_reachable, has_https, mobile_friendly, site_platform, load_ms.
+    Booleans render as "yes"/"no" (blank when unknown / no audit ran, so an
+    un-audited lead shows blank rather than a misleading "no"). Pure; never
+    raises. The audit dict is left untouched.
+    """
+    if not isinstance(rec, dict):
+        return {}
+    audit = rec.get("audit") or {}
+    if not audit:
+        return {}
+
+    def yn(v):
+        return "" if v is None else ("yes" if v else "no")
+
+    return {
+        "site_reachable": yn(audit.get("reachable")),
+        "has_https": yn(audit.get("https")),
+        "mobile_friendly": yn(audit.get("mobile_viewport")),
+        "site_platform": audit.get("builder") or "",
+        "load_ms": audit.get("load_ms") if audit.get("load_ms") is not None else "",
+    }

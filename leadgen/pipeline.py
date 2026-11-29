@@ -9,7 +9,10 @@ import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from .export import write_outputs
+from .extractors import build_ctx, run_extractors
 from .geo import resolve_market
+from .identity import stamp_identity
+from .scoring import audit_passthrough
 from .sources import (
     arcgis_collect,
     foursquare_collect,
@@ -106,22 +109,39 @@ def run_pipeline(
     config_override: dict | None = None,
     exclude_names: set | None = None,
     demo: bool = False,
+    qualify: bool = True,
+    qualify_strict: bool = False,
+    verify_emails: bool = True,
+    smtp_probe: bool = False,
     log=print,
 ) -> list[dict]:
     """Run the full pipeline for one vertical in one market.
 
-    sources: any of ("overture", "osm").
-    enrich:  run the vertical's enrich_fn (fetches each business's site).
+    sources: any of the keys accepted by the CLI's --sources.
+    enrich:  run the vertical's enrich_fn (fetches each business's site) and then
+             the extractor registry over the same page (owner, socials, hours, …).
     enrich_cap: only enrich the top-N by collection order (cost control); None = all.
-    out_stem: if set, also writes <stem>_crm.csv and <stem>.xlsx.
+    out_stem: if set, also writes <stem>_crm.csv (wide, CRM-ready) and <stem>.xlsx.
     config_override: shallow-merged over the vertical's config for THIS run only
                      (e.g. competitor seed URLs typed into the GUI). The shared
                      vertical object is never mutated.
     exclude_names: normalized company names to drop (e.g. the user's existing CRM)
                    — see load_crm_names(). Matches are removed, not just flagged.
     demo: if True, use bundled offline sample data + fixture enrichment (no network).
+    qualify: if True (default), drop leads the vertical's qualify_fn rejects after
+             scoring and before export, so a CRM never receives a business that is
+             not really in need. Verticals without a qualify_fn keep every lead.
+    qualify_strict: True = only undeniable (or render-confirmed) problems survive;
+             False = suspects are kept but flagged "needs render".
+    verify_emails: if True (default), run every collected/extracted email through
+             the offline decency rules (blocked TLDs, wrong organization) and a
+             key-free MX check. Addresses that would bounce or reach a stranger
+             are moved from `email` to `email_rejected`; the verdict lands in
+             `email_status` / `email_reason`. Skipped in demo mode.
+    smtp_probe: also RCPT-probe custom domains over SMTP (needs outbound port 25
+             and LEADGEN_SMTP_HELO / LEADGEN_SMTP_FROM). Off by default.
     Returns the scored, sorted list of lead dicts. Output file paths, when written,
-    are attached as run_pipeline.last_outputs = (csv_path, xlsx_path).
+    are available via last_outputs().
     """
     run_pipeline.last_outputs = None  # type: ignore[attr-defined]
     # Per-run config: copy so concurrent runs / the registry stay clean.
@@ -218,6 +238,10 @@ def run_pipeline(
     log(f"Collected {len(leads)} raw; deduping across sources…")
     leads = cross_source_dedupe(leads)
     log(f"  {len(leads)} after dedupe")
+    # Stable identity for every surviving record (id + fingerprint) so a CRM can
+    # dedupe on a key instead of a name — see leadgen/identity.py.
+    for r in leads:
+        stamp_identity(r)
 
     # 1a. drop businesses already in the user's CRM (never hand back a dupe)
     if exclude_names:
@@ -238,24 +262,36 @@ def run_pipeline(
         log("Building competitor-suppression set…")
         suppressed = vertical.suppression_fn(cfg) or {}
 
-    # 3. ENRICH (per-business website visit) — parallel, capped
+    # 3. ENRICH (per-business website visit) — parallel, capped.
+    # Each lead is enriched (the vertical's site audit) and then run through the
+    # auto-discovered extractor registry, which mines extra real facts (owner,
+    # socials, hours, services, reviews, photos, accessibility) from the SAME
+    # already-fetched homepage — no extractor re-fetches. See leadgen/extractors/.
+    def _enrich_one(r: dict, ectx: dict) -> dict:
+        vertical.enrich_fn(r, ectx)  # type: ignore[misc]
+        try:
+            run_extractors(r, build_ctx(r, config=cfg), log=log)
+        except Exception as e:  # registry-level safety net
+            log(f"    extractors failed for {r.get('name') or '(unnamed)'}: {e}")
+        return r
+
     if enrich and vertical.enrich_fn and demo:
         # Offline enrichment: feed bundled fixture HTML through the same hooks.
         from .demo import demo_html_for
 
-        ctx = {"config": cfg, "demo_html": demo_html_for}
+        ectx = {"config": cfg, "demo_html": demo_html_for}
         log(f"Enriching {len(leads)} sample businesses from bundled pages…")
         for r in leads:
             try:
-                vertical.enrich_fn(r, ctx)
+                _enrich_one(r, ectx)
             except Exception as e:
                 r["enrich_error"] = str(e)
     elif enrich and vertical.enrich_fn:
         targets = leads if enrich_cap is None else leads[:enrich_cap]
         log(f"Enriching {len(targets)} businesses (parallel)…")
-        ctx = {"config": cfg}
+        ectx = {"config": cfg}
         with ThreadPoolExecutor(max_workers=8) as ex:
-            futs = {ex.submit(vertical.enrich_fn, r, ctx): r for r in targets}
+            futs = {ex.submit(_enrich_one, r, ectx): r for r in targets}
             done = 0
             for f in as_completed(futs):
                 try:
@@ -266,7 +302,22 @@ def run_pipeline(
                 if done % 25 == 0:
                     log(f"  enriched {done}/{len(targets)}")
 
-    # 4. SCORE (+ apply suppression flag) + opener
+    # 3b. VERIFY EMAILS — the last gate before an address reaches a CRM. Offline
+    #     decency rules first (never .gov/.edu/.mil; the address must belong to the
+    #     business, not a third party), then a key-free MX lookup. Definite bounces
+    #     and wrong-organization addresses are moved to `email_rejected` so the
+    #     `email` column only ever carries something you could reasonably send to.
+    if verify_emails and not demo:
+        _verify_emails(leads, smtp_probe=smtp_probe, log=log)
+    elif verify_emails:
+        for r in leads:
+            if (r.get("email") or "").strip():
+                r["email_status"] = "unverified"
+                r["email_reason"] = "demo mode: no network"
+
+    # 4. SCORE (+ apply suppression flag) + opener + flat CRM columns
+    from .quality import normalize_category
+
     for r in leads:
         key = norm(r.get("name", ""))
         if key in suppressed:
@@ -274,6 +325,15 @@ def run_pipeline(
             r["suppressed_by"] = suppressed[key]
         s, tier, reasons = vertical.score(r)
         r["score"], r["tier"], r["why"] = s, tier, reasons
+        # Lift the site-audit facts onto flat keys the wide CRM export reads.
+        for k, v in audit_passthrough(r).items():
+            r.setdefault(k, v)
+        if not r.get("category_normalized"):
+            r["category_normalized"] = normalize_category(
+                r.get("category", ""), r.get("source", "")
+            )
+        if not r.get("phone_e164"):
+            r["phone_e164"] = normalize_phone(r.get("phone", "") or "") or ""
         if vertical.opener_fn:
             r["opener"] = vertical.opener_fn(r)
     leads.sort(key=lambda x: -x.get("score", 0))
@@ -282,6 +342,46 @@ def run_pipeline(
     for r in leads:
         n[r.get("tier", "C")] = n.get(r.get("tier", "C"), 0) + 1
     log(f"Scored {len(leads)} — A={n['A']} B={n['B']} C={n['C']}")
+
+    # 4a. QUALIFY GATE — drop leads that aren't really in need before export. The
+    #     verdict + reason are recorded on every lead (kept and dropped) so the
+    #     funnel stays auditable; only the rejects are removed.
+    if qualify and vertical.qualify_fn:
+        kept: list[dict] = []
+        drop_reasons: dict[str, int] = {}
+        for r in leads:
+            keep, reason = vertical.qualify(r, strict=qualify_strict)
+            r["qualified"] = "yes" if keep else "no"
+            r["qualify_reason"] = reason
+            if keep:
+                kept.append(r)
+            else:
+                head_ = re.split(r"\s*\(", reason, maxsplit=1)[0].strip() or "unspecified"
+                drop_reasons[head_] = drop_reasons.get(head_, 0) + 1
+        dropped = len(leads) - len(kept)
+        if dropped:
+            tally = ", ".join(
+                f"{k}×{v}" for k, v in sorted(drop_reasons.items(), key=lambda kv: -kv[1])
+            )
+            mode = "strict" if qualify_strict else "balanced"
+            log(f"Qualify gate ({mode}): kept {len(kept)}, dropped {dropped} not-in-need ({tally})")
+        leads = kept
+
+    # Per-source counts + a one-line health summary so a run is auditable at a glance.
+    src_counts: dict[str, int] = {}
+    for r in leads:
+        for src in r.get("sources") or [r.get("source")]:
+            if src:
+                src_counts[src] = src_counts.get(src, 0) + 1
+    if src_counts:
+        log("Per-source counts: " + ", ".join(f"{k}={v}" for k, v in sorted(src_counts.items())))
+    enrich_fail = sum(1 for r in leads if r.get("enrich_error"))
+    with_site = sum(1 for r in leads if (r.get("website") or "").strip())
+    with_email = sum(1 for r in leads if (r.get("email") or "").strip())
+    log(
+        f"Health: {len(leads)} leads | {with_site} with a website | "
+        f"{with_email} with a sendable email | {enrich_fail} enrichment failures"
+    )
 
     # 5. EXPORT
     if out_stem:
@@ -295,3 +395,46 @@ def run_pipeline(
         )
 
     return leads
+
+
+def _verify_emails(leads: list[dict], *, smtp_probe: bool, log=print) -> None:
+    """Apply email_rules + deliverability to every lead that carries an email.
+
+    Mutates records in place: sets email_status / email_reason on every lead that
+    had an address; moves rejected addresses to email_rejected and blanks `email`.
+    Network-bounded per address; never raises.
+    """
+    from .deliverability import smtp_probe_configured, verify_email
+    from .email_rules import reject_reason
+
+    targets = [r for r in leads if (r.get("email") or "").strip()]
+    if not targets:
+        return
+    if smtp_probe and not smtp_probe_configured():
+        log(
+            "  SMTP probe requested but LEADGEN_SMTP_HELO / LEADGEN_SMTP_FROM are not set; "
+            "falling back to MX-only verification."
+        )
+        smtp_probe = False
+    log(f"Verifying {len(targets)} email addresses (MX{', SMTP' if smtp_probe else ''}; no keys)…")
+
+    def _one(r: dict) -> None:
+        email = (r.get("email") or "").strip()
+        why = reject_reason(email, r.get("website") or "")
+        if why:
+            r["email_rejected"], r["email"] = email, ""
+            r["email_status"], r["email_reason"] = "rejected", why
+            return
+        v = verify_email(email, do_smtp=smtp_probe)
+        r["email_status"], r["email_reason"] = v.status, v.reason
+        if v.status in ("invalid", "undeliverable"):
+            r["email_rejected"], r["email"] = email, ""
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(_one, targets))
+
+    tally: dict[str, int] = {}
+    for r in targets:
+        st = r.get("email_status") or "unknown"
+        tally[st] = tally.get(st, 0) + 1
+    log("  email verdicts: " + ", ".join(f"{k}={v}" for k, v in sorted(tally.items())))

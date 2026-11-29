@@ -23,7 +23,26 @@ from .audit import UA
 FALLBACK_RELEASE = "2026-05-20.0"
 
 
-def _overture_release(con) -> str:
+def _overture_release_exists(con, release: str) -> bool:
+    """True if `release` actually has readable place files (no silent bad release)."""
+    if not release:
+        return False
+    try:
+        probe = (
+            f"s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/part-00000-*"
+        )
+        rows = con.execute(f"SELECT 1 FROM glob('{probe}') LIMIT 1").fetchall()  # nosec B608
+        return bool(rows)
+    except Exception:
+        return False
+
+
+def _overture_release(con, log=print) -> str:
+    """Detect the newest Overture release. If detection fails, fall back to the
+    pinned release ONLY after warning AND verifying it still exists; if the
+    fallback is gone too, raise a clear error instead of silently streaming a
+    dead release that would make every query return zero rows."""
+    detected = None
     try:
         pat = "s3://overturemaps-us-west-2/release/202[0-9]-*/theme=places/type=place/part-00000-*"
         rows = con.execute(
@@ -31,10 +50,26 @@ def _overture_release(con) -> str:
             f"FROM glob('{pat}') WHERE rel <> '' ORDER BY rel DESC LIMIT 1"  # nosec B608 - constant
         ).fetchall()
         if rows and rows[0][0]:
-            return rows[0][0]
-    except Exception:
-        pass
-    return FALLBACK_RELEASE
+            detected = rows[0][0]
+    except Exception as e:
+        log(
+            f"  WARNING: Overture release auto-detection failed "
+            f"({type(e).__name__}: {e}); trying pinned fallback {FALLBACK_RELEASE}."
+        )
+    if detected:
+        return detected
+    log(
+        f"  WARNING: could not auto-detect an Overture release; "
+        f"validating pinned fallback {FALLBACK_RELEASE}…"
+    )
+    if _overture_release_exists(con, FALLBACK_RELEASE):
+        log(f"  Overture: using validated fallback release {FALLBACK_RELEASE}.")
+        return FALLBACK_RELEASE
+    raise RuntimeError(
+        "Overture release detection failed and the pinned fallback "
+        f"'{FALLBACK_RELEASE}' is not readable on S3 — update FALLBACK_RELEASE in "
+        "leadgen/sources.py to a current release (see s3://overturemaps-us-west-2/release/)."
+    )
 
 
 def overture_collect(
@@ -49,7 +84,7 @@ def overture_collect(
     south, west, north, east = bbox
     con = duckdb.connect()
     con.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2';")
-    release = _overture_release(con)
+    release = _overture_release(con, log=log)
     log(f"  Overture release {release}; streaming bbox…")
     s3 = f"s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*"
 
@@ -62,7 +97,8 @@ def overture_collect(
     # Only constants, int(limit) and `?`-placeholder clauses are interpolated; the
     # bbox and category values are bound as parameters below.
     sql = f"""  # nosec B608 - constants + int(limit) only; values bound via `?`
-      SELECT names.primary AS name,
+      SELECT id AS source_id,
+             names.primary AS name,
              categories.primary AS category,
              CASE WHEN length(websites)>0 THEN websites[1] END AS website,
              CASE WHEN length(phones)>0   THEN phones[1]   END AS phone,
@@ -81,6 +117,7 @@ def overture_collect(
       {f"LIMIT {int(limit)}" if limit else ""}
     """
     cols = [
+        "source_id",
         "name",
         "category",
         "website",
@@ -100,6 +137,7 @@ def overture_collect(
     for r in rows:
         rec = dict(zip(cols, r, strict=False))
         rec["source"] = "overture"
+        rec["source_id"] = str(rec.get("source_id") or "")
         rec["source_url"] = ""
         out.append(rec)
     log(f"  Overture: {len(out)} businesses")
@@ -113,6 +151,54 @@ OVERPASS_ENDPOINTS = [
     "https://overpass.private.coffee/api/interpreter",
 ]
 RETRY_STATUS = {429, 502, 503, 504}
+
+# Shared retry policy for the requests-based collectors (Socrata, NPI, ArcGIS).
+# Mirrors the Overpass retry: one transient hiccup (a RETRY_STATUS code or a
+# RequestException) shouldn't drop a whole source. Backoff is short so it stays
+# offline-test-friendly (a patched requests that returns 200 never sleeps).
+RETRY_ATTEMPTS = 3
+RETRY_BACKOFF = 2.0  # seconds, multiplied by attempt index (2s, 4s, …)
+
+
+def _get_json_retry(url, *, params=None, timeout=20, log=print, label="request", sleep=None):
+    """GET `url` and return its parsed JSON, retrying transient failures.
+
+    Returns the decoded JSON on a 200 response. On a non-retryable status, on a
+    persistent failure after RETRY_ATTEMPTS, or on a JSON-decode error, returns
+    None (the caller treats that as "no rows from this source"). Retries on the
+    shared RETRY_STATUS codes and on requests.RequestException with backoff.
+
+    `sleep` is injectable so tests can run with zero real delay; when None it
+    resolves to time.sleep at call time (so monkeypatching time.sleep works too).
+    """
+    if sleep is None:
+        sleep = time.sleep
+    last = ""
+    for attempt in range(RETRY_ATTEMPTS):
+        try:
+            r = requests.get(url, params=params, headers={"User-Agent": UA}, timeout=timeout)
+            if r.status_code == 200:
+                try:
+                    return r.json()
+                except ValueError as e:
+                    log(f"  {label}: bad JSON ({e})")
+                    return None
+            last = f"HTTP {r.status_code}"
+            if r.status_code in RETRY_STATUS and attempt < RETRY_ATTEMPTS - 1:
+                log(f"  {label}: {last}, retrying ({attempt + 1}/{RETRY_ATTEMPTS - 1})…")
+                sleep(RETRY_BACKOFF * (attempt + 1))
+                continue
+            log(f"  {label} failed: {last}")
+            return None
+        except requests.exceptions.RequestException as e:
+            last = type(e).__name__
+            if attempt < RETRY_ATTEMPTS - 1:
+                log(f"  {label}: {last}, retrying ({attempt + 1}/{RETRY_ATTEMPTS - 1})…")
+                sleep(RETRY_BACKOFF * (attempt + 1))
+                continue
+            log(f"  {label} failed: {last}")
+            return None
+    return None
 
 
 def _overpass_body(bbox, tag_filters: list[str], timeout: int = 60) -> str:
@@ -193,6 +279,7 @@ def osm_collect(bbox, osm_tags: list[str], log=print) -> list[dict]:
                 "lat": el.get("lat") or (el.get("center") or {}).get("lat"),
                 "lon": el.get("lon") or (el.get("center") or {}).get("lon"),
                 "source": "osm",
+                "source_id": f"{el['type']}/{el['id']}",
                 "source_url": f"https://www.openstreetmap.org/{el['type']}/{el['id']}",
             }
         )
@@ -272,6 +359,7 @@ def _socrata_map_row(row: dict) -> dict | None:
         "lat": None,
         "lon": None,
         "source": "socrata",
+        "source_id": "",
         "source_url": "",
     }
 
@@ -304,21 +392,16 @@ def socrata_collect(
         if not city:
             log("  Socrata: no locality to search; skipping.")
             return []
-        try:
-            r = requests.get(
-                SOCRATA_CATALOG,
-                params={
-                    "q": f"{city} business license",
-                    "only": "dataset",
-                    "limit": "20",
-                },
-                headers={"User-Agent": UA},
-                timeout=20,
-            )
-            results = r.json().get("results", []) if r.status_code == 200 else []
-        except Exception as e:
-            log(f"  Socrata catalog search failed: {e}")
+        data = _get_json_retry(
+            SOCRATA_CATALOG,
+            params={"q": f"{city} business license", "only": "dataset", "limit": "20"},
+            timeout=20,
+            log=log,
+            label="Socrata catalog search",
+        )
+        if data is None:  # transient failure exhausted retries
             return []
+        results = data.get("results", []) if isinstance(data, dict) else []
         city_l = city.lower()
         for res in results:
             meta, resource = res.get("metadata", {}), res.get("resource", {})
@@ -339,11 +422,14 @@ def socrata_collect(
     per = min(1000, limit or 1000)
     for ds in candidates[:3]:
         url = f"https://{ds['domain']}/resource/{ds['id']}.json"
-        try:
-            r = requests.get(url, params={"$limit": per}, headers={"User-Agent": UA}, timeout=25)
-            rows = r.json() if r.status_code == 200 else []
-        except Exception as e:
-            log(f"  Socrata read failed ({ds['domain']}): {e}")
+        rows = _get_json_retry(
+            url,
+            params={"$limit": str(per)},
+            timeout=25,
+            log=log,
+            label=f"Socrata read ({ds['domain']})",
+        )
+        if rows is None:
             continue
         got = 0
         for row in rows if isinstance(rows, list) else []:
@@ -471,6 +557,7 @@ def _npi_map(res: dict) -> dict | None:
         "lat": None,
         "lon": None,
         "source": "npi",
+        "source_id": str(res.get("number") or ""),
         "source_url": f"https://npiregistry.cms.hhs.gov/provider-view/{res.get('number', '')}",
     }
 
@@ -504,12 +591,10 @@ def npi_collect(
                 }
                 if tax:
                     params["taxonomy_description"] = tax
-                try:
-                    r = requests.get(NPI_API, params=params, headers={"User-Agent": UA}, timeout=20)
-                    results = r.json().get("results", []) if r.status_code == 200 else []
-                except Exception as e:
-                    log(f"  NPI request failed: {e}")
-                    results = []
+                data = _get_json_retry(
+                    NPI_API, params=params, timeout=20, log=log, label="NPI request"
+                )
+                results = data.get("results", []) if isinstance(data, dict) else []
                 for res in results:
                     rec = _npi_map(res)
                     if rec and rec["name"].lower() not in seen:
@@ -556,7 +641,7 @@ def foursquare_collect(
         params = [f"%{c.lower()}%" for c in categories]
     # As in overture_collect: constants + int(limit) interpolated, values bound.
     sql = f"""  # nosec B608 - constants + int(limit) only; values bound via `?`
-      SELECT name, fsq_category_labels, website, tel, email,
+      SELECT fsq_place_id, name, fsq_category_labels, website, tel, email,
              address, locality, region, postcode, latitude, longitude
       FROM read_parquet('{FSQ_BASE}')
       WHERE latitude BETWEEN ? AND ?
@@ -567,9 +652,23 @@ def foursquare_collect(
     bound = [float(south), float(north), float(west), float(east)] + params
     rows = con.execute(sql, bound).fetchall()
     out = []
-    for name, labels, website, tel, email, address, locality, region, postcode, lat, lon in rows:
+    for (
+        pid,
+        name,
+        labels,
+        website,
+        tel,
+        email,
+        address,
+        locality,
+        region,
+        postcode,
+        lat,
+        lon,
+    ) in rows:
         out.append(
             {
+                "source_id": str(pid or ""),
                 "name": (name or "").strip(),
                 "category": (labels[0] if labels else ""),
                 "website": website or None,
@@ -612,22 +711,21 @@ def arcgis_collect(
     out: list[dict] = []
     for layer in layers:
         url = layer.rstrip("/") + "/query"
-        try:
-            r = requests.get(
-                url,
-                params={
-                    "where": "1=1",
-                    "outFields": "*",
-                    "f": "json",
-                    "resultRecordCount": str(min(2000, limit or 2000)),
-                },
-                headers={"User-Agent": UA},
-                timeout=30,
-            )
-            feats = r.json().get("features", []) if r.status_code == 200 else []
-        except Exception as e:
-            log(f"  ArcGIS read failed ({layer}): {e}")
+        data = _get_json_retry(
+            url,
+            params={
+                "where": "1=1",
+                "outFields": "*",
+                "f": "json",
+                "resultRecordCount": str(min(2000, limit or 2000)),
+            },
+            timeout=30,
+            log=log,
+            label=f"ArcGIS read ({layer})",
+        )
+        if data is None:
             continue
+        feats = data.get("features", []) if isinstance(data, dict) else []
         got = 0
         for f in feats:
             rec = _socrata_map_row(f.get("attributes", {}) or {})

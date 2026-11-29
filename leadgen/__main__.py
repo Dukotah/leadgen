@@ -30,6 +30,11 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="leadgen", description="Universal lead-gen engine")
     ap.add_argument("--list", action="store_true", help="list available verticals and exit")
     ap.add_argument(
+        "--demo",
+        action="store_true",
+        help="run the full pipeline on bundled sample businesses, fully offline (no --market needed)",
+    )
+    ap.add_argument(
         "--list-markets", action="store_true", help="list the saved named markets and exit"
     )
     ap.add_argument("--vertical", help="vertical key (see --list)")
@@ -63,6 +68,29 @@ def main(argv=None) -> int:
     )
     ap.add_argument("--no-enrich", action="store_true", help="skip per-site enrichment")
     ap.add_argument("--out", help="output filename stem (writes <stem>_crm.csv + <stem>.xlsx)")
+    ap.add_argument(
+        "--no-qualify",
+        action="store_true",
+        help="keep every lead (skip the qualify gate that drops businesses with no "
+        "obvious web problem)",
+    )
+    ap.add_argument(
+        "--strict",
+        action="store_true",
+        help="aggressive net: keep only undeniable (or render-confirmed) problems; "
+        "drop unproven suspects",
+    )
+    ap.add_argument(
+        "--no-verify-emails",
+        action="store_true",
+        help="skip the email gate (blocked TLDs, wrong-organization rule, MX lookup)",
+    )
+    ap.add_argument(
+        "--smtp-probe",
+        action="store_true",
+        help="also RCPT-probe custom-domain emails over SMTP (needs outbound port 25 "
+        "and LEADGEN_SMTP_HELO / LEADGEN_SMTP_FROM)",
+    )
     ap.add_argument("--config", help="path to a leadgen.toml (default: auto-find in cwd)")
     ap.add_argument(
         "--format",
@@ -122,10 +150,14 @@ def main(argv=None) -> int:
     cfg_path = args.config or find_config()
     file_cfg = load_config(cfg_path) if cfg_path else {}
 
-    vertical_key = args.vertical or file_cfg.get("default_vertical")
-    market = args.market or file_cfg.get("default_market")
+    vertical_key = (
+        args.vertical or file_cfg.get("default_vertical") or ("web_design" if args.demo else None)
+    )
+    market = args.market or file_cfg.get("default_market") or ("(demo)" if args.demo else None)
     if not vertical_key or not market:
-        ap.error("--vertical and --market are required (via flags, a leadgen.toml, or --list)")
+        ap.error(
+            "--vertical and --market are required (via flags, a leadgen.toml, --demo, or --list)"
+        )
 
     sources = tuple(args.sources or file_cfg.get("sources") or ["overture"])
     limit = args.limit if args.limit is not None else file_cfg.get("limit")
@@ -180,6 +212,9 @@ def main(argv=None) -> int:
             limit=limit,
             enrich=False,
             enrich_cap=enrich_cap,
+            demo=args.demo,
+            qualify=False,  # --count is a raw collection tally; don't gate it
+            verify_emails=False,
             out_stem=None,
             config_override=override or None,
             log=log,
@@ -216,6 +251,11 @@ def main(argv=None) -> int:
         limit=limit,
         enrich=enrich,
         enrich_cap=enrich_cap,
+        demo=args.demo,
+        qualify=not args.no_qualify,
+        qualify_strict=args.strict,
+        verify_emails=not args.no_verify_emails,
+        smtp_probe=args.smtp_probe,
         out_stem=args.out or f"{vertical_key}_{market}",
         config_override=override or None,
         log=log,
