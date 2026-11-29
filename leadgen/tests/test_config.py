@@ -4,13 +4,14 @@ handling, malformed-TOML errors, find_config discovery, and merge_config
 CLI-precedence / list+dict merging.
 Run:  python leadgen/tests/test_config.py
 """
+
 import os
 import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from leadgen.config import load_config, find_config, merge_config, DEFAULT_FILENAME
+from leadgen.config import DEFAULT_FILENAME, find_config, load_config, merge_config
 
 
 def _write_tmp(text: str, suffix: str = ".toml") -> str:
@@ -40,6 +41,7 @@ old_site = 15
 
 
 # ── load_config ────────────────────────────────────────────────────────────
+
 
 def test_load_parses_scalars_and_lists():
     path = _write_tmp(SAMPLE)
@@ -89,6 +91,7 @@ def test_load_malformed_toml_raises_valueerror():
 
 # ── find_config ────────────────────────────────────────────────────────────
 
+
 def test_find_config_in_start_dir():
     d = tempfile.mkdtemp()
     p = os.path.join(d, DEFAULT_FILENAME)
@@ -114,20 +117,21 @@ def test_find_config_missing_returns_none_no_raise():
 
 # ── merge_config ───────────────────────────────────────────────────────────
 
+
 def test_merge_cli_wins_over_file():
     file_cfg = {"default_vertical": "web_design", "limit": 200, "enrich": True}
     cli = {"default_vertical": "seo_audit", "limit": 50}
     out = merge_config(cli, file_cfg)
     assert out["default_vertical"] == "seo_audit"  # CLI wins
-    assert out["limit"] == 50                       # CLI wins
-    assert out["enrich"] is True                    # untouched from file
+    assert out["limit"] == 50  # CLI wins
+    assert out["enrich"] is True  # untouched from file
 
 
 def test_merge_none_cli_falls_through_to_file():
     file_cfg = {"limit": 200, "out": "austin_web"}
     cli = {"limit": None, "out": None, "default_market": "boulder_co"}
     out = merge_config(cli, file_cfg)
-    assert out["limit"] == 200            # None CLI did not clobber
+    assert out["limit"] == 200  # None CLI did not clobber
     assert out["out"] == "austin_web"
     assert out["default_market"] == "boulder_co"
 
@@ -140,18 +144,22 @@ def test_merge_lists_merge_without_dupes():
 
 
 def test_merge_config_table_lists_and_weights():
-    file_cfg = {"config": {
-        "socrata_datasets": ["a"],
-        "weights": {"no_ssl": 25, "old_site": 15},
-    }}
-    cli = {"config": {
-        "socrata_datasets": ["b"],
-        "weights": {"old_site": 99},
-    }}
+    file_cfg = {
+        "config": {
+            "socrata_datasets": ["a"],
+            "weights": {"no_ssl": 25, "old_site": 15},
+        }
+    }
+    cli = {
+        "config": {
+            "socrata_datasets": ["b"],
+            "weights": {"old_site": 99},
+        }
+    }
     out = merge_config(cli, file_cfg)
     c = out["config"]
-    assert c["socrata_datasets"] == ["a", "b"]              # lists concatenate
-    assert c["weights"] == {"no_ssl": 25, "old_site": 99}    # CLI weight wins
+    assert c["socrata_datasets"] == ["a", "b"]  # lists concatenate
+    assert c["weights"] == {"no_ssl": 25, "old_site": 99}  # CLI weight wins
 
 
 def test_merge_does_not_mutate_inputs():
@@ -173,12 +181,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

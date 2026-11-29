@@ -9,6 +9,7 @@ standard web_design-shaped COLUMNS, and a register(Vertical(...)) call. It will
 NOT overwrite an existing file. After it runs, add the import to
 leadgen/verticals/__init__.py so the engine registers the new vertical.
 """
+
 from __future__ import annotations
 
 import os
@@ -17,7 +18,8 @@ import sys
 
 VERTICALS_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "leadgen", "verticals",
+    "leadgen",
+    "verticals",
 )
 
 TEMPLATE = '''\
@@ -112,15 +114,16 @@ def main(argv: list[str]) -> int:
         return 2
     key = argv[0].strip()
     if not _KEY_RE.match(key):
-        print(f"error: invalid key '{key}' — use lowercase letters, digits, "
-              f"and underscores only (must start with a letter or underscore).",
-              file=sys.stderr)
+        print(
+            f"error: invalid key '{key}' — use lowercase letters, digits, "
+            f"and underscores only (must start with a letter or underscore).",
+            file=sys.stderr,
+        )
         return 2
 
     path = os.path.join(VERTICALS_DIR, f"{key}.py")
     if os.path.exists(path):
-        print(f"error: {path} already exists — refusing to overwrite.",
-              file=sys.stderr)
+        print(f"error: {path} already exists — refusing to overwrite.", file=sys.stderr)
         return 1
 
     label = key.replace("_", " ").title() + " that need a website"
@@ -130,7 +133,7 @@ def main(argv: list[str]) -> int:
     print(f"Created {path}")
     print()
     print("Next: add the import to leadgen/verticals/__init__.py so it registers:")
-    print(f"    from . import {key}  # noqa: F401  (registers \"{key}\")")
+    print(f'    from . import {key}  # noqa: F401  (registers "{key}")')
     print()
     print("Then tune osm_tags / overture_categories / opener for the niche.")
     return 0

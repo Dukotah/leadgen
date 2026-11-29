@@ -2,8 +2,8 @@
 Config-file loader for the lead engine.
 
 Lets users keep their settings in a ``leadgen.toml`` file instead of typing
-long CLI flag lists every run. Pure stdlib (``tomllib``, Python 3.11+); no
-third-party deps and no network.
+long CLI flag lists every run. Stdlib ``tomllib`` on Python 3.11+ (the ``tomli``
+backport on 3.10); no network.
 
 Schema (every key is optional)
 ------------------------------
@@ -41,10 +41,16 @@ Public API
     find_config(start_dir=".")        -> str | None
     merge_config(cli_args, file_cfg)  -> dict
 """
+
 from __future__ import annotations
 
 import os
-import tomllib
+import sys
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # Python 3.10 — the `tomli` backport (declared as a conditional dependency)
+    import tomli as tomllib
 
 DEFAULT_FILENAME = "leadgen.toml"
 
@@ -67,7 +73,7 @@ def load_config(path: str = DEFAULT_FILENAME) -> dict:
             data = tomllib.load(f)
     except tomllib.TOMLDecodeError as e:
         raise ValueError(f"malformed TOML in {path}: {e}") from e
-    except OSError as e:
+    except OSError:
         # Treat an unreadable/vanished file the same as missing.
         return {}
     return data if isinstance(data, dict) else {}
@@ -107,7 +113,7 @@ def _merge_config_table(cli_cfg: dict, file_cfg: dict) -> dict:
         c_list = cli_cfg.get(key)
         if f_list or c_list:
             merged: list = []
-            for item in (list(f_list or []) + list(c_list or [])):
+            for item in list(f_list or []) + list(c_list or []):
                 if item not in merged:
                     merged.append(item)
             out[key] = merged

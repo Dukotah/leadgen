@@ -6,6 +6,7 @@ both output files — the exact request flow the browser uses. No network needed
 Run:  python gui/test_gui.py
 Skips cleanly (exit 0) if Flask isn't installed.
 """
+
 import os
 import sys
 import time
@@ -18,21 +19,49 @@ try:
     import flask  # noqa: F401
 except ImportError:
     print("SKIP gui test — Flask not installed (pip install -r gui/requirements.txt)")
-    raise SystemExit(0)
+    if "pytest" in sys.modules:  # collected by pytest: skip instead of exiting
+        import pytest
+
+        pytest.skip("Flask not installed", allow_module_level=True)
+    raise SystemExit(0) from None
 
 import leadgen
-import leadgen.sources as sources
 import leadgen.pipeline as pipeline
+import leadgen.sources as sources
 
 _FAKE = [
-    {"name": "Coastal Cafe", "category": "restaurant",
-     "website": "http://coastalcafe.example", "phone": "707-555-0101", "email": "",
-     "address": "1 Main St", "city": "Boulder", "state": "CO", "zip": "80302",
-     "brand": "", "lat": 40.0, "lon": -105.2, "source": "overture", "source_url": ""},
-    {"name": "Summit Plumbing", "category": "plumber", "website": "",
-     "phone": "707-555-0102", "email": "", "address": "2 Oak Ave", "city": "Austin",
-     "state": "TX", "zip": "78705", "brand": "", "lat": 30.2, "lon": -97.7,
-     "source": "overture", "source_url": ""},
+    {
+        "name": "Coastal Cafe",
+        "category": "restaurant",
+        "website": "http://coastalcafe.example",
+        "phone": "707-555-0101",
+        "email": "",
+        "address": "1 Main St",
+        "city": "Boulder",
+        "state": "CO",
+        "zip": "80302",
+        "brand": "",
+        "lat": 40.0,
+        "lon": -105.2,
+        "source": "overture",
+        "source_url": "",
+    },
+    {
+        "name": "Summit Plumbing",
+        "category": "plumber",
+        "website": "",
+        "phone": "707-555-0102",
+        "email": "",
+        "address": "2 Oak Ave",
+        "city": "Austin",
+        "state": "TX",
+        "zip": "78705",
+        "brand": "",
+        "lat": 30.2,
+        "lon": -97.7,
+        "source": "overture",
+        "source_url": "",
+    },
 ]
 
 
@@ -44,8 +73,13 @@ def _fake_overture(bbox, categories=None, limit=None, log=print):
 def _fake_enrich(rec, ctx):
     """Stand in for the live website audit so the test needs no network."""
     if rec.get("website"):
-        rec["audit"] = {"reachable": True, "https": rec["website"].startswith("https"),
-                        "mobile_viewport": True, "builder": "", "load_ms": 800}
+        rec["audit"] = {
+            "reachable": True,
+            "https": rec["website"].startswith("https"),
+            "mobile_viewport": True,
+            "builder": "",
+            "load_ms": 800,
+        }
     return rec
 
 
@@ -55,14 +89,23 @@ def main():
     leadgen.get_vertical("web_design").enrich_fn = _fake_enrich
 
     import app as gui
+
     client = gui.app.test_client()
 
     r = client.get("/")
     assert r.status_code == 200 and b"web_design" in r.data
     print("PASS index renders")
 
-    r = client.post("/run", json={"vertical": "web_design", "market": "austin_tx",
-                                   "sources": ["overture"], "enrich": True, "enrich_cap": 50})
+    r = client.post(
+        "/run",
+        json={
+            "vertical": "web_design",
+            "market": "austin_tx",
+            "sources": ["overture"],
+            "enrich": True,
+            "enrich_cap": 50,
+        },
+    )
     jid = r.get_json()["job_id"]
 
     for _ in range(60):
@@ -92,20 +135,26 @@ def main():
         time.sleep(0.2)
     assert p["done"] and not p["error"], f"demo failed: {p.get('error')}"
     assert p["stats"]["total"] == 5, p["stats"]
-    names = [l["name"] for l in p["leads"]]
+    names = [lead["name"] for lead in p["leads"]]
     assert names[0] == "Summit Plumbing Co", names
     print("PASS demo mode:", p["stats"])
 
     # Demo + CRM dedupe — remove a known company.
-    r = client.post("/run", json={"vertical": "web_design", "demo": True,
-                                   "crm_csv": "Company name\nSummit Plumbing Co\n"})
+    r = client.post(
+        "/run",
+        json={
+            "vertical": "web_design",
+            "demo": True,
+            "crm_csv": "Company name\nSummit Plumbing Co\n",
+        },
+    )
     jid = r.get_json()["job_id"]
     for _ in range(60):
         p = client.get(f"/progress/{jid}").get_json()
         if p["done"]:
             break
         time.sleep(0.2)
-    got = [l["name"] for l in p["leads"]]
+    got = [lead["name"] for lead in p["leads"]]
     assert "Summit Plumbing Co" not in got and p["stats"]["total"] == 4, (p["stats"], got)
     print("PASS demo + CRM dedupe:", p["stats"])
 

@@ -2,17 +2,24 @@
 Pure (no-network) tests for the data-quality / dedupe helpers in leadgen.quality.
 Run:  python leadgen/tests/test_quality.py
 """
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from leadgen.quality import (normalize_phone, is_junk_name, haversine_m,
-                             geo_close, dedupe_key, merge_records,
-                             cross_source_dedupe)
-
+from leadgen.quality import (
+    cross_source_dedupe,
+    dedupe_key,
+    geo_close,
+    haversine_m,
+    is_junk_name,
+    merge_records,
+    normalize_phone,
+)
 
 # ── normalize_phone ───────────────────────────────────────────────────────────
+
 
 def test_normalize_phone_formats():
     assert normalize_phone("(512) 555-0100") == "+15125550100"
@@ -26,10 +33,10 @@ def test_normalize_phone_junk():
     assert normalize_phone("") == ""
     assert normalize_phone(None) == ""
     assert normalize_phone("call us") == ""
-    assert normalize_phone("123") == ""            # too short
+    assert normalize_phone("123") == ""  # too short
     assert normalize_phone("00000000000000") == ""  # too long / nonsense
-    assert normalize_phone("0125550100") == ""     # area code starts with 0
-    assert normalize_phone("5121550100") == ""     # exchange starts with 1
+    assert normalize_phone("0125550100") == ""  # area code starts with 0
+    assert normalize_phone("5121550100") == ""  # exchange starts with 1
 
 
 def test_normalize_phone_non_us():
@@ -38,15 +45,30 @@ def test_normalize_phone_non_us():
 
 # ── is_junk_name ──────────────────────────────────────────────────────────────
 
+
 def test_is_junk_name():
-    for bad in ("", None, "  ", "n/a", "N/A", "test", "TBD", "12345", "##",
-                "none", "unknown", "x", "  -  "):
+    for bad in (
+        "",
+        None,
+        "  ",
+        "n/a",
+        "N/A",
+        "test",
+        "TBD",
+        "12345",
+        "##",
+        "none",
+        "unknown",
+        "x",
+        "  -  ",
+    ):
         assert is_junk_name(bad), f"expected junk: {bad!r}"
     for ok in ("Joe's Tacos", "Cedar Dental Group", "AB Realty", "3M"):
         assert not is_junk_name(ok), f"expected real: {ok!r}"
 
 
 # ── haversine_m / geo_close ───────────────────────────────────────────────────
+
 
 def test_haversine_sanity():
     # Austin TX area: two points ~ 0.001 deg of latitude apart ≈ 111 meters.
@@ -73,6 +95,7 @@ def test_geo_close_threshold():
 
 # ── dedupe_key ────────────────────────────────────────────────────────────────
 
+
 def test_dedupe_key_name_and_phone():
     rec = {"name": "Joe's Tacos LLC", "phone": "(512) 555-0100"}
     assert dedupe_key(rec) == "joestacos|+15125550100"
@@ -85,18 +108,30 @@ def test_dedupe_key_name_and_phone():
 
 # ── merge_records ─────────────────────────────────────────────────────────────
 
+
 def test_merge_records_fills_and_unions_sources():
-    primary = {"name": "Joe's Tacos", "phone": "5125550100",
-               "website": "", "lat": None, "lon": None, "source": "overture"}
-    other = {"name": "Joe's Tacos", "website": "https://joes.example",
-             "email": "hi@joes.example", "lat": 30.27, "lon": -97.74,
-             "source": "osm"}
+    primary = {
+        "name": "Joe's Tacos",
+        "phone": "5125550100",
+        "website": "",
+        "lat": None,
+        "lon": None,
+        "source": "overture",
+    }
+    other = {
+        "name": "Joe's Tacos",
+        "website": "https://joes.example",
+        "email": "hi@joes.example",
+        "lat": 30.27,
+        "lon": -97.74,
+        "source": "osm",
+    }
     merged = merge_records(primary, other)
     assert merged is primary
     assert merged["website"] == "https://joes.example"
     assert merged["email"] == "hi@joes.example"
     assert merged["lat"] == 30.27 and merged["lon"] == -97.74
-    assert merged["phone"] == "5125550100"          # non-empty primary kept
+    assert merged["phone"] == "5125550100"  # non-empty primary kept
     assert merged["sources"] == ["overture", "osm"]
 
 
@@ -109,14 +144,24 @@ def test_merge_records_never_overwrites_nonempty():
 
 # ── cross_source_dedupe ───────────────────────────────────────────────────────
 
+
 def test_cross_source_dedupe_merges_overture_and_osm():
     records = [
-        {"name": "Cedar Dental Group", "source": "overture",
-         "website": "", "phone": "5125550100",
-         "lat": 30.2670, "lon": -97.7430},
-        {"name": "Cedar Dental Group", "source": "osm",
-         "website": "https://cedardental.example",
-         "lat": 30.2671, "lon": -97.7431},   # ~14 m away → geo_close
+        {
+            "name": "Cedar Dental Group",
+            "source": "overture",
+            "website": "",
+            "phone": "5125550100",
+            "lat": 30.2670,
+            "lon": -97.7430,
+        },
+        {
+            "name": "Cedar Dental Group",
+            "source": "osm",
+            "website": "https://cedardental.example",
+            "lat": 30.2671,
+            "lon": -97.7431,
+        },  # ~14 m away → geo_close
     ]
     out = cross_source_dedupe(records, meters=75)
     assert len(out) == 1
@@ -131,8 +176,12 @@ def test_cross_source_dedupe_keeps_distinct_and_order():
         {"name": "Alpha Co", "source": "overture", "phone": "5125550100"},
         {"name": "Beta Co", "source": "overture", "phone": "5125550199"},
         # same name + phone as Alpha → exact key dupe, different source
-        {"name": "Alpha Co", "source": "osm",
-         "website": "https://alpha.example", "phone": "512-555-0100"},
+        {
+            "name": "Alpha Co",
+            "source": "osm",
+            "website": "https://alpha.example",
+            "phone": "512-555-0100",
+        },
     ]
     out = cross_source_dedupe(records)
     assert [r["name"] for r in out] == ["Alpha Co", "Beta Co"]
@@ -145,10 +194,13 @@ def test_cross_source_dedupe_same_name_far_apart_not_merged():
     # Same chain-ish name but two genuinely different locations far apart and
     # with no phone → should NOT merge.
     records = [
-        {"name": "Quick Lube", "source": "overture",
-         "lat": 30.27, "lon": -97.74},
-        {"name": "Quick Lube", "source": "overture",
-         "lat": 32.78, "lon": -96.80},  # Dallas, ~300 km away
+        {"name": "Quick Lube", "source": "overture", "lat": 30.27, "lon": -97.74},
+        {
+            "name": "Quick Lube",
+            "source": "overture",
+            "lat": 32.78,
+            "lon": -96.80,
+        },  # Dallas, ~300 km away
     ]
     out = cross_source_dedupe(records, meters=75)
     assert len(out) == 2
@@ -166,12 +218,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

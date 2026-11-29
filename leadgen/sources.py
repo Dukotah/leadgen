@@ -10,6 +10,7 @@ the pipeline is source-agnostic:
   {name, category, website, phone, email, address, city, state, zip,
    lat, lon, brand, source, source_url}
 """
+
 from __future__ import annotations
 
 import time
@@ -24,11 +25,10 @@ FALLBACK_RELEASE = "2026-05-20.0"
 
 def _overture_release(con) -> str:
     try:
-        pat = ("s3://overturemaps-us-west-2/release/202[0-9]-*"
-               "/theme=places/type=place/part-00000-*")
+        pat = "s3://overturemaps-us-west-2/release/202[0-9]-*/theme=places/type=place/part-00000-*"
         rows = con.execute(
             "SELECT DISTINCT regexp_extract(file, 'release/([^/]+)/', 1) AS rel "
-            f"FROM glob('{pat}') WHERE rel <> '' ORDER BY rel DESC LIMIT 1"
+            f"FROM glob('{pat}') WHERE rel <> '' ORDER BY rel DESC LIMIT 1"  # nosec B608 - constant
         ).fetchall()
         if rows and rows[0][0]:
             return rows[0][0]
@@ -37,21 +37,21 @@ def _overture_release(con) -> str:
     return FALLBACK_RELEASE
 
 
-def overture_collect(bbox, categories: list[str] | None = None,
-                     limit: int | None = None, log=print) -> list[dict]:
+def overture_collect(
+    bbox, categories: list[str] | None = None, limit: int | None = None, log=print
+) -> list[dict]:
     """Stream Overture Places for a bbox, optionally filtered to category substrings."""
     try:
         import duckdb
     except ImportError:
-        raise RuntimeError("overture_collect needs duckdb: pip install duckdb")
+        raise RuntimeError("overture_collect needs duckdb: pip install duckdb") from None
 
     south, west, north, east = bbox
     con = duckdb.connect()
     con.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2';")
     release = _overture_release(con)
     log(f"  Overture release {release}; streaming bbox…")
-    s3 = (f"s3://overturemaps-us-west-2/release/{release}"
-          f"/theme=places/type=place/*")
+    s3 = f"s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*"
 
     cat_clause = ""
     if categories:
@@ -59,7 +59,9 @@ def overture_collect(bbox, categories: list[str] | None = None,
         cat_clause = f"AND ({ors})"
     params = [f"%{c.lower()}%" for c in (categories or [])]
 
-    sql = f"""
+    # Only constants, int(limit) and `?`-placeholder clauses are interpolated; the
+    # bbox and category values are bound as parameters below.
+    sql = f"""  # nosec B608 - constants + int(limit) only; values bound via `?`
       SELECT names.primary AS name,
              categories.primary AS category,
              CASE WHEN length(websites)>0 THEN websites[1] END AS website,
@@ -72,18 +74,31 @@ def overture_collect(bbox, categories: list[str] | None = None,
              brand.names.primary AS brand,
              bbox.xmin AS lon, bbox.ymin AS lat
       FROM read_parquet('{s3}', hive_partitioning=1)
-      WHERE bbox.xmin BETWEEN {west} AND {east}
-        AND bbox.ymin BETWEEN {south} AND {north}
+      WHERE bbox.xmin BETWEEN ? AND ?
+        AND bbox.ymin BETWEEN ? AND ?
         AND names.primary IS NOT NULL
         {cat_clause}
-      {f'LIMIT {int(limit)}' if limit else ''}
+      {f"LIMIT {int(limit)}" if limit else ""}
     """
-    cols = ["name", "category", "website", "phone", "email", "address",
-            "city", "state", "zip", "brand", "lon", "lat"]
-    rows = con.execute(sql, params).fetchall()
+    cols = [
+        "name",
+        "category",
+        "website",
+        "phone",
+        "email",
+        "address",
+        "city",
+        "state",
+        "zip",
+        "brand",
+        "lon",
+        "lat",
+    ]
+    bound = [float(west), float(east), float(south), float(north)] + params
+    rows = con.execute(sql, bound).fetchall()
     out = []
     for r in rows:
-        rec = dict(zip(cols, r))
+        rec = dict(zip(cols, r, strict=False))
         rec["source"] = "overture"
         rec["source_url"] = ""
         out.append(rec)
@@ -115,8 +130,7 @@ def _overpass_body(bbox, tag_filters: list[str], timeout: int = 60) -> str:
             parts.append(f'nwr["{tf}"]["name"]{bb};')
     if not parts:
         return ""
-    return (f"[out:json][timeout:{timeout}];\n(\n  " + "\n  ".join(parts)
-            + "\n);\nout center tags;")
+    return f"[out:json][timeout:{timeout}];\n(\n  " + "\n  ".join(parts) + "\n);\nout center tags;"
 
 
 def _overpass_query(bbox, tag_filters: list[str], timeout: int = 60) -> list[dict]:
@@ -127,18 +141,21 @@ def _overpass_query(bbox, tag_filters: list[str], timeout: int = 60) -> list[dic
     for endpoint in OVERPASS_ENDPOINTS:
         for attempt in range(2):
             try:
-                r = requests.post(endpoint, data=body, headers={"User-Agent": UA},
-                                  timeout=timeout + 10)
+                r = requests.post(  # nosec B113 - timeout is set (computed)
+                    endpoint, data=body, headers={"User-Agent": UA}, timeout=timeout + 10
+                )
                 if r.status_code == 200:
                     return r.json().get("elements", [])
                 errors.append(f"HTTP {r.status_code}")
                 if r.status_code in RETRY_STATUS and attempt == 0:
-                    time.sleep(2); continue
+                    time.sleep(2)
+                    continue
                 break
             except requests.exceptions.RequestException as e:
                 errors.append(type(e).__name__)
                 if attempt == 0:
-                    time.sleep(2); continue
+                    time.sleep(2)
+                    continue
                 break
     raise RuntimeError("All Overpass mirrors failed (" + "; ".join(errors) + ")")
 
@@ -153,24 +170,32 @@ def osm_collect(bbox, osm_tags: list[str], log=print) -> list[dict]:
         if not name:
             continue
         line1 = " ".join(tags.get(k, "") for k in ("addr:housenumber", "addr:street")).strip()
-        category = (tags.get("shop") or tags.get("craft") or tags.get("office")
-                    or tags.get("amenity") or tags.get("tourism") or "")
-        out.append({
-            "name": name.strip(),
-            "category": category,
-            "website": (tags.get("website") or tags.get("contact:website") or "").strip(),
-            "phone": (tags.get("phone") or tags.get("contact:phone") or "").strip(),
-            "email": (tags.get("email") or tags.get("contact:email") or "").strip(),
-            "address": ", ".join(p for p in [line1, tags.get("addr:city", "")] if p),
-            "city": tags.get("addr:city", ""),
-            "state": tags.get("addr:state", ""),
-            "zip": tags.get("addr:postcode", ""),
-            "brand": tags.get("brand", ""),
-            "lat": el.get("lat") or (el.get("center") or {}).get("lat"),
-            "lon": el.get("lon") or (el.get("center") or {}).get("lon"),
-            "source": "osm",
-            "source_url": f"https://www.openstreetmap.org/{el['type']}/{el['id']}",
-        })
+        category = (
+            tags.get("shop")
+            or tags.get("craft")
+            or tags.get("office")
+            or tags.get("amenity")
+            or tags.get("tourism")
+            or ""
+        )
+        out.append(
+            {
+                "name": name.strip(),
+                "category": category,
+                "website": (tags.get("website") or tags.get("contact:website") or "").strip(),
+                "phone": (tags.get("phone") or tags.get("contact:phone") or "").strip(),
+                "email": (tags.get("email") or tags.get("contact:email") or "").strip(),
+                "address": ", ".join(p for p in [line1, tags.get("addr:city", "")] if p),
+                "city": tags.get("addr:city", ""),
+                "state": tags.get("addr:state", ""),
+                "zip": tags.get("addr:postcode", ""),
+                "brand": tags.get("brand", ""),
+                "lat": el.get("lat") or (el.get("center") or {}).get("lat"),
+                "lon": el.get("lon") or (el.get("center") or {}).get("lon"),
+                "source": "osm",
+                "source_url": f"https://www.openstreetmap.org/{el['type']}/{el['id']}",
+            }
+        )
     log(f"  OSM: {len(out)} named businesses")
     return out
 
@@ -184,12 +209,31 @@ SOCRATA_CATALOG = "http://api.us.socrata.com/api/catalog/v1"
 
 # Column-name aliases seen across portals → our normalized fields.
 _SOCRATA_FIELDS = {
-    "name": ("business_name", "dba_name", "dba", "doing_business_as", "company_name",
-             "licensee_name", "account_name", "name", "ownername", "owner_name",
-             "business"),
-    "address": ("address", "business_address", "street_address", "full_address",
-                "location_address", "premise_address", "site_address", "address_line_1",
-                "location", "geocoded_column"),
+    "name": (
+        "business_name",
+        "dba_name",
+        "dba",
+        "doing_business_as",
+        "company_name",
+        "licensee_name",
+        "account_name",
+        "name",
+        "ownername",
+        "owner_name",
+        "business",
+    ),
+    "address": (
+        "address",
+        "business_address",
+        "street_address",
+        "full_address",
+        "location_address",
+        "premise_address",
+        "site_address",
+        "address_line_1",
+        "location",
+        "geocoded_column",
+    ),
     "city": ("city", "business_city", "physical_city", "mail_city"),
     "state": ("state", "business_state", "physical_state"),
     "zip": ("zip", "zip_code", "zipcode", "postal_code", "business_zip"),
@@ -225,7 +269,8 @@ def _socrata_map_row(row: dict) -> dict | None:
         "state": _first_field(row, _SOCRATA_FIELDS["state"]),
         "zip": _first_field(row, _SOCRATA_FIELDS["zip"]),
         "brand": "",
-        "lat": None, "lon": None,
+        "lat": None,
+        "lon": None,
         "source": "socrata",
         "source_url": "",
     }
@@ -243,8 +288,9 @@ def _locality_terms(market_label: str) -> str:
     return " ".join(toks).strip()
 
 
-def socrata_collect(market_label: str, *, limit: int | None = None, log=print,
-                    datasets: list[dict] | None = None) -> list[dict]:
+def socrata_collect(
+    market_label: str, *, limit: int | None = None, log=print, datasets: list[dict] | None = None
+) -> list[dict]:
     """Find recently-licensed businesses from Socrata open-data portals (no key).
 
     datasets: optional explicit [{"domain":..., "id":...}] to read directly,
@@ -259,9 +305,16 @@ def socrata_collect(market_label: str, *, limit: int | None = None, log=print,
             log("  Socrata: no locality to search; skipping.")
             return []
         try:
-            r = requests.get(SOCRATA_CATALOG, params={
-                "q": f"{city} business license", "only": "dataset", "limit": 20,
-            }, headers={"User-Agent": UA}, timeout=20)
+            r = requests.get(
+                SOCRATA_CATALOG,
+                params={
+                    "q": f"{city} business license",
+                    "only": "dataset",
+                    "limit": "20",
+                },
+                headers={"User-Agent": UA},
+                timeout=20,
+            )
             results = r.json().get("results", []) if r.status_code == 200 else []
         except Exception as e:
             log(f"  Socrata catalog search failed: {e}")
@@ -274,7 +327,9 @@ def socrata_collect(market_label: str, *, limit: int | None = None, log=print,
             if not domain or not ds_id:
                 continue
             # keep license/registration datasets that look tied to this locality
-            looks_license = any(w in nm for w in ("business", "licen", "registration", "tax certif"))
+            looks_license = any(
+                w in nm for w in ("business", "licen", "registration", "tax certif")
+            )
             looks_local = city_l in nm or city_l.replace(" ", "") in domain.lower()
             if looks_license and looks_local:
                 candidates.append({"domain": domain, "id": ds_id, "name": resource.get("name", "")})
@@ -313,19 +368,56 @@ def socrata_collect(market_label: str, *, limit: int | None = None, log=print,
 NPI_API = "https://npiregistry.cms.hhs.gov/api/"
 
 _US_STATES = {
-    "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR",
-    "california": "CA", "colorado": "CO", "connecticut": "CT", "delaware": "DE",
-    "florida": "FL", "georgia": "GA", "hawaii": "HI", "idaho": "ID",
-    "illinois": "IL", "indiana": "IN", "iowa": "IA", "kansas": "KS",
-    "kentucky": "KY", "louisiana": "LA", "maine": "ME", "maryland": "MD",
-    "massachusetts": "MA", "michigan": "MI", "minnesota": "MN", "mississippi": "MS",
-    "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV",
-    "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY",
-    "north carolina": "NC", "north dakota": "ND", "ohio": "OH", "oklahoma": "OK",
-    "oregon": "OR", "pennsylvania": "PA", "rhode island": "RI",
-    "south carolina": "SC", "south dakota": "SD", "tennessee": "TN", "texas": "TX",
-    "utah": "UT", "vermont": "VT", "virginia": "VA", "washington": "WA",
-    "west virginia": "WV", "wisconsin": "WI", "wyoming": "WY",
+    "alabama": "AL",
+    "alaska": "AK",
+    "arizona": "AZ",
+    "arkansas": "AR",
+    "california": "CA",
+    "colorado": "CO",
+    "connecticut": "CT",
+    "delaware": "DE",
+    "florida": "FL",
+    "georgia": "GA",
+    "hawaii": "HI",
+    "idaho": "ID",
+    "illinois": "IL",
+    "indiana": "IN",
+    "iowa": "IA",
+    "kansas": "KS",
+    "kentucky": "KY",
+    "louisiana": "LA",
+    "maine": "ME",
+    "maryland": "MD",
+    "massachusetts": "MA",
+    "michigan": "MI",
+    "minnesota": "MN",
+    "mississippi": "MS",
+    "missouri": "MO",
+    "montana": "MT",
+    "nebraska": "NE",
+    "nevada": "NV",
+    "new hampshire": "NH",
+    "new jersey": "NJ",
+    "new mexico": "NM",
+    "new york": "NY",
+    "north carolina": "NC",
+    "north dakota": "ND",
+    "ohio": "OH",
+    "oklahoma": "OK",
+    "oregon": "OR",
+    "pennsylvania": "PA",
+    "rhode island": "RI",
+    "south carolina": "SC",
+    "south dakota": "SD",
+    "tennessee": "TN",
+    "texas": "TX",
+    "utah": "UT",
+    "vermont": "VT",
+    "virginia": "VA",
+    "washington": "WA",
+    "west virginia": "WV",
+    "wisconsin": "WI",
+    "wyoming": "WY",
     "district of columbia": "DC",
 }
 
@@ -352,13 +444,15 @@ def _city_state(market_label: str) -> tuple[str, str]:
 
 def _npi_map(res: dict) -> dict | None:
     b = res.get("basic", {}) or {}
-    name = (b.get("organization_name")
-            or f"{b.get('first_name', '')} {b.get('last_name', '')}".strip())
+    name = (
+        b.get("organization_name") or f"{b.get('first_name', '')} {b.get('last_name', '')}".strip()
+    )
     if not name:
         return None
     addrs = res.get("addresses", []) or []
-    loc = next((a for a in addrs if a.get("address_purpose") == "LOCATION"),
-               addrs[0] if addrs else {})
+    loc = next(
+        (a for a in addrs if a.get("address_purpose") == "LOCATION"), addrs[0] if addrs else {}
+    )
     taxes = res.get("taxonomies", []) or []
     primary = next((t for t in taxes if t.get("primary")), taxes[0] if taxes else {})
     line1 = (loc.get("address_1") or "").strip()
@@ -366,7 +460,7 @@ def _npi_map(res: dict) -> dict | None:
     return {
         "name": name,
         "category": primary.get("desc", ""),
-        "website": None,                      # NPI carries no website — that's the point
+        "website": None,  # NPI carries no website — that's the point
         "phone": loc.get("telephone_number"),
         "email": None,
         "address": ", ".join(p for p in [line1, city] if p),
@@ -374,14 +468,16 @@ def _npi_map(res: dict) -> dict | None:
         "state": loc.get("state", ""),
         "zip": (loc.get("postal_code") or "")[:5],
         "brand": "",
-        "lat": None, "lon": None,
+        "lat": None,
+        "lon": None,
         "source": "npi",
-        "source_url": f"https://npiregistry.cms.hhs.gov/provider-view/{res.get('number','')}",
+        "source_url": f"https://npiregistry.cms.hhs.gov/provider-view/{res.get('number', '')}",
     }
 
 
-def npi_collect(market_label: str, *, limit: int | None = None, log=print,
-                taxonomies: list[str] | None = None) -> list[dict]:
+def npi_collect(
+    market_label: str, *, limit: int | None = None, log=print, taxonomies: list[str] | None = None
+) -> list[dict]:
     """Healthcare providers in a city/state from the NPPES registry (no key).
 
     taxonomies: optional specialty filters (e.g. ["Dentist", "Chiropractor"]);
@@ -393,17 +489,23 @@ def npi_collect(market_label: str, *, limit: int | None = None, log=print,
         return []
     out: list[dict] = []
     seen: set[str] = set()
-    for et in ("NPI-2", "NPI-1"):                # orgs (businesses) first
-        for tax in (taxonomies or [None]):
+    for et in ("NPI-2", "NPI-1"):  # orgs (businesses) first
+        tax_filters: list[str | None] = list(taxonomies) if taxonomies else [None]
+        for tax in tax_filters:
             skip = 0
             while skip <= 1000:
-                params = {"version": "2.1", "city": city, "state": state,
-                          "enumeration_type": et, "limit": 200, "skip": skip}
+                params = {
+                    "version": "2.1",
+                    "city": city,
+                    "state": state,
+                    "enumeration_type": et,
+                    "limit": "200",
+                    "skip": str(skip),
+                }
                 if tax:
                     params["taxonomy_description"] = tax
                 try:
-                    r = requests.get(NPI_API, params=params,
-                                     headers={"User-Agent": UA}, timeout=20)
+                    r = requests.get(NPI_API, params=params, headers={"User-Agent": UA}, timeout=20)
                     results = r.json().get("results", []) if r.status_code == 200 else []
                 except Exception as e:
                     log(f"  NPI request failed: {e}")
@@ -430,56 +532,60 @@ def npi_collect(market_label: str, *, limit: int | None = None, log=print,
 # 2024-11-19 snapshot, ~100M places WITH website/phone/social fields). No key,
 # but the mirror can't be pruned by area, so a query scans the whole dataset
 # (~1-2 min). Ship it as an opt-in "deep" source, off by default.
-FSQ_BASE = ("s3://us-west-2.opendata.source.coop/fused/fsq-os-places/"
-            "2024-11-19/places/*.parquet")
+FSQ_BASE = "s3://us-west-2.opendata.source.coop/fused/fsq-os-places/2024-11-19/places/*.parquet"
 
 
-def foursquare_collect(bbox, categories: list[str] | None = None,
-                       limit: int | None = None, log=print) -> list[dict]:
+def foursquare_collect(
+    bbox, categories: list[str] | None = None, limit: int | None = None, log=print
+) -> list[dict]:
     """Foursquare OS Places for a bbox via the open mirror. Slow (full scan)."""
     try:
         import duckdb
     except ImportError:
-        raise RuntimeError("foursquare_collect needs duckdb: pip install duckdb")
+        raise RuntimeError("foursquare_collect needs duckdb: pip install duckdb") from None
     south, west, north, east = bbox
     con = duckdb.connect()
-    con.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2'; "
-                "SET s3_url_style='path';")
+    con.execute("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2'; SET s3_url_style='path';")
     log("  Foursquare: scanning the open mirror — this is slow (~1-2 min), no key…")
     cat_clause, params = "", []
     if categories:
-        ors = " OR ".join("lower(array_to_string(fsq_category_labels,' ')) LIKE ?"
-                          for _ in categories)
+        ors = " OR ".join(
+            "lower(array_to_string(fsq_category_labels,' ')) LIKE ?" for _ in categories
+        )
         cat_clause = f"AND ({ors})"
         params = [f"%{c.lower()}%" for c in categories]
-    sql = f"""
+    # As in overture_collect: constants + int(limit) interpolated, values bound.
+    sql = f"""  # nosec B608 - constants + int(limit) only; values bound via `?`
       SELECT name, fsq_category_labels, website, tel, email,
              address, locality, region, postcode, latitude, longitude
       FROM read_parquet('{FSQ_BASE}')
-      WHERE latitude BETWEEN {south} AND {north}
-        AND longitude BETWEEN {west} AND {east}
+      WHERE latitude BETWEEN ? AND ?
+        AND longitude BETWEEN ? AND ?
         AND name IS NOT NULL {cat_clause}
-      {f'LIMIT {int(limit)}' if limit else ''}
+      {f"LIMIT {int(limit)}" if limit else ""}
     """
-    rows = con.execute(sql, params).fetchall()
+    bound = [float(south), float(north), float(west), float(east)] + params
+    rows = con.execute(sql, bound).fetchall()
     out = []
-    for (name, labels, website, tel, email, address, locality, region,
-         postcode, lat, lon) in rows:
-        out.append({
-            "name": (name or "").strip(),
-            "category": (labels[0] if labels else ""),
-            "website": website or None,
-            "phone": tel or None,
-            "email": email or None,
-            "address": ", ".join(p for p in [address, locality] if p),
-            "city": locality or "",
-            "state": region or "",
-            "zip": postcode or "",
-            "brand": "",
-            "lat": lat, "lon": lon,
-            "source": "foursquare",
-            "source_url": "",
-        })
+    for name, labels, website, tel, email, address, locality, region, postcode, lat, lon in rows:
+        out.append(
+            {
+                "name": (name or "").strip(),
+                "category": (labels[0] if labels else ""),
+                "website": website or None,
+                "phone": tel or None,
+                "email": email or None,
+                "address": ", ".join(p for p in [address, locality] if p),
+                "city": locality or "",
+                "state": region or "",
+                "zip": postcode or "",
+                "brand": "",
+                "lat": lat,
+                "lon": lon,
+                "source": "foursquare",
+                "source_url": "",
+            }
+        )
     log(f"  Foursquare: {len(out)} businesses")
     return out
 
@@ -488,8 +594,9 @@ def foursquare_collect(bbox, categories: list[str] | None = None,
 # Thousands of governments publish business-license / -registration layers on
 # ArcGIS. Public layers are queryable with no key. Hub auto-discovery is flaky,
 # so this is config-driven: pass explicit layer query URLs.
-def arcgis_collect(market_label: str, *, limit: int | None = None, log=print,
-                   layers: list[str] | None = None) -> list[dict]:
+def arcgis_collect(
+    market_label: str, *, limit: int | None = None, log=print, layers: list[str] | None = None
+) -> list[dict]:
     """Query public ArcGIS feature-service layers (no key).
 
     layers: list of layer URLs ending in .../FeatureServer/<n> (or MapServer/<n>).
@@ -497,17 +604,26 @@ def arcgis_collect(market_label: str, *, limit: int | None = None, log=print,
     Without layers this no-ops with guidance (Hub search is unreliable).
     """
     if not layers:
-        log("  ArcGIS: no layer URLs given (config['arcgis_layers']); skipping. "
-            "Pass a public .../FeatureServer/0 URL from hub.arcgis.com.")
+        log(
+            "  ArcGIS: no layer URLs given (config['arcgis_layers']); skipping. "
+            "Pass a public .../FeatureServer/0 URL from hub.arcgis.com."
+        )
         return []
     out: list[dict] = []
     for layer in layers:
         url = layer.rstrip("/") + "/query"
         try:
-            r = requests.get(url, params={
-                "where": "1=1", "outFields": "*", "f": "json",
-                "resultRecordCount": min(2000, limit or 2000),
-            }, headers={"User-Agent": UA}, timeout=30)
+            r = requests.get(
+                url,
+                params={
+                    "where": "1=1",
+                    "outFields": "*",
+                    "f": "json",
+                    "resultRecordCount": str(min(2000, limit or 2000)),
+                },
+                headers={"User-Agent": UA},
+                timeout=30,
+            )
             feats = r.json().get("features", []) if r.status_code == 200 else []
         except Exception as e:
             log(f"  ArcGIS read failed ({layer}): {e}")

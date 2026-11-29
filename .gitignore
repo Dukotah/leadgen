@@ -39,3 +39,12 @@ leadgen.toml          # a user's real config may name private datasets; keep the
 *.swp
 .DS_Store
 Thumbs.db
+
+# Tooling caches / reports
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.mypy_cache/
+.ruff_cache/
+site/

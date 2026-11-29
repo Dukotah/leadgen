@@ -3,6 +3,7 @@ Tests for the pure (non-network) engine logic: scoring, suppression parsing,
 dedupe, and export. Run:  python -m pytest leadgen/tests -q
 or simply:  python leadgen/tests/test_engine.py
 """
+
 import os
 import sys
 import tempfile
@@ -11,9 +12,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 import leadgen
 from leadgen import get_vertical
-from leadgen.suppression import norm, _candidates_from_html
 from leadgen.export import write_csv
 from leadgen.pipeline import _dedupe
+from leadgen.suppression import _candidates_from_html, norm
 
 
 def test_verticals_registered():
@@ -41,26 +42,32 @@ def test_web_design_social_only_is_tier_a():
 
 def test_web_design_clean_site_is_tier_c():
     v = get_vertical("web_design")
-    rec = {"name": "Bright Dental", "website": "https://bright.example",
-           "audit": {"reachable": True, "https": True, "mobile_viewport": True, "builder": ""}}
+    rec = {
+        "name": "Bright Dental",
+        "website": "https://bright.example",
+        "audit": {"reachable": True, "https": True, "mobile_viewport": True, "builder": ""},
+    }
     _, tier, why = v.score(rec)
     assert tier == "C" and "no obvious issues" in why
 
 
 def test_web_design_diy_http_site_is_tier_b():
     v = get_vertical("web_design")
-    rec = {"name": "Joe's Diner", "website": "http://joes.example",
-           "audit": {"reachable": True, "https": False, "mobile_viewport": False, "builder": "Wix"}}
+    rec = {
+        "name": "Joe's Diner",
+        "website": "http://joes.example",
+        "audit": {"reachable": True, "https": False, "mobile_viewport": False, "builder": "Wix"},
+    }
     score, tier, why = v.score(rec)
     assert tier == "B" and "no HTTPS" in why and "Wix" in why
 
 
 def test_suppression_parsing():
-    html = '''
+    html = """
       <blockquote>Great service! — Jane Doe, Acme Plumbing</blockquote>
       <img alt="Summit Auto Repair" src="logo.png">
       <cite>Harbor Cafe</cite>
-    '''
+    """
     names = _candidates_from_html(html)
     assert any("acme" in n.lower() for n in names)
     assert any("summit" in n.lower() for n in names)
@@ -99,7 +106,7 @@ def _run_all():
         except Exception as e:
             failed += 1
             print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

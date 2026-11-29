@@ -15,6 +15,7 @@ lead without any third-party API or new dependency (stdlib re/socket/urllib only
 
 Every function tolerates empty/None input and never raises.
 """
+
 from __future__ import annotations
 
 import re
@@ -33,15 +34,38 @@ _MAILTO_RE = re.compile(r'mailto:([^"\'?>\s]+)', re.IGNORECASE)
 
 # Local-parts / domains that mean "not a human contact address".
 _EMAIL_JUNK_LOCAL = (
-    "noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon",
-    "postmaster", "bounce", "notifications", "notification",
+    "noreply",
+    "no-reply",
+    "donotreply",
+    "do-not-reply",
+    "mailer-daemon",
+    "postmaster",
+    "bounce",
+    "notifications",
+    "notification",
 )
 _EMAIL_JUNK_DOMAINS = (
-    "sentry.io", "example.com", "example.org", "example.net", "domain.com",
-    "email.com", "yourdomain.com", "wixpress.com", "sentry-next.wixpress.com",
-    "wix.com", "godaddy.com", "squarespace.com", "wordpress.com", "schema.org",
-    "w3.org", "googleapis.com", "gstatic.com", "cloudflare.com", "jquery.com",
-    "2x.png", "sentry.wixpress.com",
+    "sentry.io",
+    "example.com",
+    "example.org",
+    "example.net",
+    "domain.com",
+    "email.com",
+    "yourdomain.com",
+    "wixpress.com",
+    "sentry-next.wixpress.com",
+    "wix.com",
+    "godaddy.com",
+    "squarespace.com",
+    "wordpress.com",
+    "schema.org",
+    "w3.org",
+    "googleapis.com",
+    "gstatic.com",
+    "cloudflare.com",
+    "jquery.com",
+    "2x.png",
+    "sentry.wixpress.com",
 )
 # Image-name false positives: foo@2x.png, sprite@3x.jpg, etc.
 _IMAGE_TAIL_RE = re.compile(r"@\d+x", re.IGNORECASE)
@@ -116,8 +140,8 @@ def find_emails(html: str) -> list[str]:
 
 _YEAR_RE = re.compile(
     r"(?:©|&copy;|&#169;|\(c\)|copyright)\s*"
-    r"(?:[^\d<>]{0,40}?)?"          # optional "all rights reserved", company, etc.
-    r"((?:19|20)\d{2})"             # a four-digit year
+    r"(?:[^\d<>]{0,40}?)?"  # optional "all rights reserved", company, etc.
+    r"((?:19|20)\d{2})"  # a four-digit year
     r"(?:\s*[–—\-]\s*((?:19|20)\d{2}))?",  # optional "2019-2024" range
     re.IGNORECASE,
 )
@@ -146,11 +170,29 @@ def copyright_year(html: str) -> int | None:
 # ── E-commerce / cart ─────────────────────────────────────────────────────────
 
 _ECOMMERCE_MARKERS = (
-    "cdn.shopify.com", "shopify", "woocommerce", "wc-cart", "wp-content/plugins/woocommerce",
-    "add to cart", "add-to-cart", "addtocart", "bigcommerce", "snipcart",
-    "ecwid", "squarespace-commerce", "/cart", "shopping cart", "checkout",
-    "view cart", "your cart", "data-product-id", "magento", "/products/",
-    "buy now", "squareup.com/market", "gumroad",
+    "cdn.shopify.com",
+    "shopify",
+    "woocommerce",
+    "wc-cart",
+    "wp-content/plugins/woocommerce",
+    "add to cart",
+    "add-to-cart",
+    "addtocart",
+    "bigcommerce",
+    "snipcart",
+    "ecwid",
+    "squarespace-commerce",
+    "/cart",
+    "shopping cart",
+    "checkout",
+    "view cart",
+    "your cart",
+    "data-product-id",
+    "magento",
+    "/products/",
+    "buy now",
+    "squareup.com/market",
+    "gumroad",
 )
 
 
@@ -170,13 +212,35 @@ def has_ecommerce(html: str) -> bool:
 # ── Online booking / scheduling ───────────────────────────────────────────────
 
 _BOOKING_MARKERS = (
-    "calendly.com", "calendly", "acuityscheduling.com", "acuity scheduling",
-    "squareup.com/appointments", "square appointments", "schedulicity",
-    "setmore", "simplybook", "book now", "book online", "book an appointment",
-    "book a table", "schedule an appointment", "schedule online",
-    "request an appointment", "opentable.com", "opentable", "resy.com", "resy",
-    "tock", "vagaro", "mindbodyonline", "mindbody", "housecallpro",
-    "appointmentplus", "youcanbook.me", "tidycal", "cal.com",
+    "calendly.com",
+    "calendly",
+    "acuityscheduling.com",
+    "acuity scheduling",
+    "squareup.com/appointments",
+    "square appointments",
+    "schedulicity",
+    "setmore",
+    "simplybook",
+    "book now",
+    "book online",
+    "book an appointment",
+    "book a table",
+    "schedule an appointment",
+    "schedule online",
+    "request an appointment",
+    "opentable.com",
+    "opentable",
+    "resy.com",
+    "resy",
+    "tock",
+    "vagaro",
+    "mindbodyonline",
+    "mindbody",
+    "housecallpro",
+    "appointmentplus",
+    "youcanbook.me",
+    "tidycal",
+    "cal.com",
 )
 
 
@@ -197,25 +261,36 @@ def has_booking(html: str) -> bool:
 # Hosts are matched on a URL inside an href or plain text.
 _SOCIAL_PATTERNS: dict[str, re.Pattern] = {
     "facebook": re.compile(
-        r"https?://(?:www\.|m\.|web\.)?(?:facebook\.com|fb\.com)/([^\s\"'<>?#]+)",
-        re.IGNORECASE),
-    "instagram": re.compile(
-        r"https?://(?:www\.)?instagram\.com/([^\s\"'<>?#]+)", re.IGNORECASE),
+        r"https?://(?:www\.|m\.|web\.)?(?:facebook\.com|fb\.com)/([^\s\"'<>?#]+)", re.IGNORECASE
+    ),
+    "instagram": re.compile(r"https?://(?:www\.)?instagram\.com/([^\s\"'<>?#]+)", re.IGNORECASE),
     "linkedin": re.compile(
         r"https?://(?:www\.)?linkedin\.com/((?:company|in|pub)/[^\s\"'<>?#]+|[^\s\"'<>?#]+)",
-        re.IGNORECASE),
+        re.IGNORECASE,
+    ),
     "twitter": re.compile(
-        r"https?://(?:www\.)?(?:twitter\.com|x\.com)/([^\s\"'<>?#]+)", re.IGNORECASE),
-    "tiktok": re.compile(
-        r"https?://(?:www\.)?tiktok\.com/(@?[^\s\"'<>?#]+)", re.IGNORECASE),
-    "youtube": re.compile(
-        r"https?://(?:www\.|m\.)?youtube\.com/([^\s\"'<>?#]+)", re.IGNORECASE),
+        r"https?://(?:www\.)?(?:twitter\.com|x\.com)/([^\s\"'<>?#]+)", re.IGNORECASE
+    ),
+    "tiktok": re.compile(r"https?://(?:www\.)?tiktok\.com/(@?[^\s\"'<>?#]+)", re.IGNORECASE),
+    "youtube": re.compile(r"https?://(?:www\.|m\.)?youtube\.com/([^\s\"'<>?#]+)", re.IGNORECASE),
 }
 
 # Path fragments that are sharers/widgets/login pages, not a business profile.
 _SOCIAL_NON_PROFILE = (
-    "sharer", "share.php", "share?", "intent/", "intent?", "/tr?", "plugins/",
-    "/login", "/signup", "/home", "/embed", "/widgets", "dialog/", "/oauth",
+    "sharer",
+    "share.php",
+    "share?",
+    "intent/",
+    "intent?",
+    "/tr?",
+    "plugins/",
+    "/login",
+    "/signup",
+    "/home",
+    "/embed",
+    "/widgets",
+    "dialog/",
+    "/oauth",
 )
 
 
@@ -248,8 +323,12 @@ def detect_socials(html: str) -> dict:
     are skipped so we report the business's own presence, not share buttons.
     """
     out: dict[str, str | None] = {
-        "facebook": None, "instagram": None, "linkedin": None,
-        "twitter": None, "tiktok": None, "youtube": None,
+        "facebook": None,
+        "instagram": None,
+        "linkedin": None,
+        "twitter": None,
+        "tiktok": None,
+        "youtube": None,
     }
     if not html:
         return out
@@ -263,6 +342,7 @@ def detect_socials(html: str) -> dict:
 
 
 # ── Domain resolution (deliverability proxy) ──────────────────────────────────
+
 
 def domain_resolves(url_or_domain: str) -> bool:
     """A no-dependency deliverability proxy: True if the domain has a DNS
@@ -296,6 +376,7 @@ def domain_resolves(url_or_domain: str) -> bool:
 
 # ── Page weight (performance proxy) ───────────────────────────────────────────
 
+
 def page_weight_bytes(html: str) -> int:
     """Byte size of `html` (UTF-8 encoded) — a crude page-weight proxy.
 
@@ -311,24 +392,24 @@ def page_weight_bytes(html: str) -> int:
 # ── Mobile-friendliness (responsive heuristic) ────────────────────────────────
 
 # A viewport meta tag that opts into responsive scaling.
-_VIEWPORT_RE = re.compile(
-    r'<meta[^>]+name=["\']?viewport["\']?[^>]*>', re.IGNORECASE)
+_VIEWPORT_RE = re.compile(r'<meta[^>]+name=["\']?viewport["\']?[^>]*>', re.IGNORECASE)
 
 # Responsive hints beyond the bare meta tag: CSS media queries, fluid widths,
 # or a class from a known responsive/mobile-first framework.
 _RESPONSIVE_HINTS = re.compile(
-    r"@media\b"                                   # CSS media query
-    r"|max-width\s*:"                             # fluid breakpoint in CSS
+    r"@media\b"  # CSS media query
+    r"|max-width\s*:"  # fluid breakpoint in CSS
     r"|min-width\s*:"
-    r"|\bcol-(?:xs|sm|md|lg|xl)\b"                # Bootstrap grid
-    r"|\b(?:container|row)-fluid\b"               # Bootstrap fluid
-    r"|\bflex-wrap\b"                             # flexbox responsive
-    r"|\bgrid-cols-\d"                            # Tailwind grid
-    r"|\b(?:sm|md|lg|xl):[a-z]"                   # Tailwind responsive prefixes
-    r'|srcset='                                   # responsive images
-    r"|\bw-full\b|\bw-100\b"                       # full-width utility classes
+    r"|\bcol-(?:xs|sm|md|lg|xl)\b"  # Bootstrap grid
+    r"|\b(?:container|row)-fluid\b"  # Bootstrap fluid
+    r"|\bflex-wrap\b"  # flexbox responsive
+    r"|\bgrid-cols-\d"  # Tailwind grid
+    r"|\b(?:sm|md|lg|xl):[a-z]"  # Tailwind responsive prefixes
+    r"|srcset="  # responsive images
+    r"|\bw-full\b|\bw-100\b"  # full-width utility classes
     r"|media=[\"']?(?:screen[^\"'>]*and|\([^\"'>]*width)",  # <link media> query
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 
 
 def is_mobile_friendly(html: str) -> bool:

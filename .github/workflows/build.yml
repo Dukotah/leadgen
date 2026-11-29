@@ -1,7 +1,8 @@
 name: Build desktop apps
 
 # Builds a self-contained Lead Engine binary for Windows, macOS, and Linux on real
-# runners, smoke-tests that each one boots and serves the UI, and uploads them.
+# runners, smoke-tests that each one boots and serves the UI, then publishes them
+# with SHA-256 checksums and a signed build-provenance attestation.
 # Triggers:
 #   - manually (Actions tab → Run workflow). Set "release_tag" to also publish a
 #     public Release with the binaries attached.
@@ -17,7 +18,7 @@ on:
       - "v*"
 
 permissions:
-  contents: write   # needed to create/attach a Release on tag builds
+  contents: read
 
 jobs:
   build:
@@ -42,19 +43,19 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r gui/requirements.txt
-          pip install pyinstaller
+          pip install -e ".[dev,gui]" pyinstaller
 
-      - name: Sanity-check the engine before packaging
+      - name: Run the full offline test suite before packaging
         run: |
-          python leadgen/tests/test_engine.py
-          python leadgen/tests/test_heuristics.py
-          python leadgen/tests/test_features.py
+          pytest
+          python gui/test_gui.py
 
       - name: Build the binary
         run: pyinstaller --clean --noconfirm gui/LeadEngine.spec
@@ -99,11 +100,40 @@ jobs:
           path: ${{ matrix.asset }}
           if-no-files-found: error
 
-      - name: Publish Release with the binary (tag push, or dispatch with release_tag)
-        if: ${{ startsWith(github.ref, 'refs/tags/') || github.event.inputs.release_tag != '' }}
+  release:
+    # One job collects all three binaries so the checksum file and the
+    # provenance attestation cover the complete set.
+    needs: build
+    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event.inputs.release_tag != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # create the Release and attach assets
+      id-token: write        # sign the provenance attestation
+      attestations: write    # store the attestation on the repo
+    steps:
+      - name: Download all binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Write SHA-256 checksums
+        working-directory: assets
+        run: |
+          sha256sum LeadEngine-* | tee SHA256SUMS.txt
+
+      - name: Attest build provenance (SLSA)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: assets/LeadEngine-*
+
+      - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.release_tag || '' }}
-          name: ${{ github.event.inputs.release_tag || '' }}
-          files: ${{ matrix.asset }}
+          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
+          name: ${{ github.event.inputs.release_tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            assets/LeadEngine-*
+            assets/SHA256SUMS.txt
           fail_on_unmatched_files: true

@@ -4,13 +4,15 @@ Logging helper for the leadgen CLI.
 `make_logger` returns a callable suitable for passing as run_pipeline(log=...).
 It honors --quiet / --verbose verbosity and can tee progress lines to a file.
 """
+
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 
-def make_logger(quiet: bool = False, verbose: bool = False,
-                log_file: str | None = None) -> Callable[[str], None]:
+def make_logger(
+    quiet: bool = False, verbose: bool = False, log_file: str | None = None
+) -> Callable[[str], None]:
     """Build a log callback.
 
     quiet:   suppress the per-step progress lines printed to stdout/stderr.

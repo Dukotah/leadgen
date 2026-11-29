@@ -6,7 +6,41 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
-_Nothing yet — see the [roadmap](docs/ROADMAP.md)._
+### Fixed
+- **Python 3.10 support** — the CLI imported `tomllib` (3.11+) unconditionally, so
+  `python -m leadgen` crashed on 3.10 even though the package declared 3.10
+  support. The `tomli` backport is now pulled in on 3.10.
+- **Docker image was unreachable** — the server bound `127.0.0.1` inside the
+  container, so `docker run -p 5000:5000` never answered. The GUI now honours
+  `LEADGEN_HOST` (container default `0.0.0.0`; everywhere else still loopback).
+- `pytest` from the repo root crashed collecting `gui/test_gui.py`
+  (`SystemExit` at import). The engine suite is now the default `testpaths`, and
+  the GUI test skips properly under pytest when Flask is missing.
+- Project URLs in `pyproject.toml` pointed at a non-existent `leadgen/leadgen`
+  repository; `SECURITY.md` carried a placeholder contact address.
+
+### Changed
+- Removed the unused `web_verify()` DuckDuckGo search scraper and its
+  connectivity probe. It sent a spoofed browser User-Agent to a search engine,
+  which contradicts the project's own "no ToS-violating scraping" rule.
+- Overture / Foursquare DuckDB queries bind the bounding box as parameters
+  instead of interpolating it into SQL.
+- The default `cold_email` opener signs off with a `{sender}` token instead of
+  a hard-coded personal name.
+- `run_pipeline.last_outputs` is still set for backwards compatibility, but
+  `leadgen.pipeline.last_outputs()` is the typed way to read it.
+- Dockerfile: pinned `python:3.12-slim`, runs as a non-root user, adds a
+  `HEALTHCHECK`, and copies only what the image needs.
+- Whole codebase formatted with `ruff format` and lint-clean under the
+  `pyproject.toml` ruff rule set the repo already declared.
+
+### Added
+- CI: ruff lint + format check, mypy, a 3.10–3.13 × Linux/macOS/Windows test
+  matrix with coverage, an sdist/wheel build check, and a CodeQL workflow.
+- Dependabot for GitHub Actions and Python dependencies.
+- Release builds now attach `SHA256SUMS.txt` and a GitHub build-provenance
+  attestation (SLSA) so downloads can be verified; release notes are generated.
+- `pip install -e ".[dev]"` extra with every tool CI uses; `.editorconfig`.
 
 ## [1.0.0] - 2026-06-11
 

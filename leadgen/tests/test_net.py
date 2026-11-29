@@ -3,15 +3,16 @@ Pure (offline) tests for leadgen.net: retry backoff, RateLimiter pacing with an
 injected clock, and parallel_collect concat + failure isolation.
 Run:  python leadgen/tests/test_net.py
 """
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from leadgen.net import retry, RateLimiter, parallel_collect
-
+from leadgen.net import RateLimiter, parallel_collect, retry
 
 # ── retry ─────────────────────────────────────────────────────────────────────
+
 
 def test_retry_succeeds_after_failures():
     calls = {"n": 0}
@@ -58,7 +59,6 @@ def test_retry_only_catches_listed_exceptions():
 
 
 def test_retry_returns_first_success_without_sleeping():
-    sleeps = []
 
     # Patch out time.sleep via backoff=0 + a fn that succeeds first try.
     def fn():
@@ -68,6 +68,7 @@ def test_retry_returns_first_success_without_sleeping():
 
 
 # ── RateLimiter (injected clock) ──────────────────────────────────────────────
+
 
 class _FakeClock:
     """Deterministic monotonic clock; .sleep advances virtual time and records it."""
@@ -88,9 +89,9 @@ def test_ratelimiter_spaces_calls_per_host():
     clk = _FakeClock()
     rl = RateLimiter(1.0, now=clk.now, sleep=clk.sleep)
 
-    rl.wait("a")            # first call: no wait
+    rl.wait("a")  # first call: no wait
     assert clk.slept == []
-    rl.wait("a")            # immediately again: must sleep ~1.0
+    rl.wait("a")  # immediately again: must sleep ~1.0
     assert clk.slept == [1.0]
     assert clk.t == 1.0
 
@@ -99,7 +100,7 @@ def test_ratelimiter_independent_hosts():
     clk = _FakeClock()
     rl = RateLimiter(2.0, now=clk.now, sleep=clk.sleep)
     rl.wait("a")
-    rl.wait("b")            # different host: no wait even though time hasn't moved
+    rl.wait("b")  # different host: no wait even though time hasn't moved
     assert clk.slept == []
 
 
@@ -107,12 +108,13 @@ def test_ratelimiter_no_wait_when_enough_elapsed():
     clk = _FakeClock()
     rl = RateLimiter(1.0, now=clk.now, sleep=clk.sleep)
     rl.wait("a")
-    clk.t += 5.0            # plenty of time passes externally
+    clk.t += 5.0  # plenty of time passes externally
     rl.wait("a")
     assert clk.slept == []  # already past the interval
 
 
 # ── parallel_collect ──────────────────────────────────────────────────────────
+
 
 def test_parallel_collect_concatenates_in_order():
     thunks = [lambda: [1, 2], lambda: [3], lambda: [4, 5, 6]]
@@ -142,12 +144,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

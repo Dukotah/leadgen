@@ -7,11 +7,12 @@ builder. Good prospects for someone selling SEO, performance, or site-modernizat
 work (not a from-scratch rebuild). A business with no site at all is NOT this
 buyer's lead, so it scores low here.
 """
+
 from __future__ import annotations
 
-from .. import register, Vertical
-from ..audit import is_weak_url, DIY_BUILDERS
-from ._common import audit_enrich, BROAD_OSM_TAGS
+from .. import Vertical, register
+from ..audit import DIY_BUILDERS, is_weak_url
+from ._common import BROAD_OSM_TAGS, audit_enrich
 
 
 def _score(rec: dict) -> tuple[int, str, str]:
@@ -28,16 +29,21 @@ def _score(rec: dict) -> tuple[int, str, str]:
 
     score, why = 0, []
     if not audit.get("https"):
-        score += 20; why.append("no HTTPS")
+        score += 20
+        why.append("no HTTPS")
     if not audit.get("mobile_viewport"):
-        score += 18; why.append("not mobile-friendly")
+        score += 18
+        why.append("not mobile-friendly")
     load = audit.get("load_ms") or 0
     if load > 4000:
-        score += 16; why.append(f"very slow ({load}ms)")
+        score += 16
+        why.append(f"very slow ({load}ms)")
     elif load > 2500:
-        score += 8; why.append(f"slow ({load}ms)")
+        score += 8
+        why.append(f"slow ({load}ms)")
     if audit.get("builder") in DIY_BUILDERS:
-        score += 8; why.append(f"DIY builder ({audit['builder']})")
+        score += 8
+        why.append(f"DIY builder ({audit['builder']})")
 
     if score >= 30:
         tier = "A"
@@ -66,22 +72,34 @@ def _opener(rec: dict) -> str:
 
 
 COLUMNS = [
-    ("Tier", "tier"), ("Score", "score"), ("Business", "name"),
-    ("Category", "category"), ("City", "city"), ("Phone", "phone"),
-    ("Website", "website"), ("Why a lead", "why"), ("Pitch", "opener"),
-    ("Address", "address"), ("Source", "source"), ("Source URL", "source_url"),
+    ("Tier", "tier"),
+    ("Score", "score"),
+    ("Business", "name"),
+    ("Category", "category"),
+    ("City", "city"),
+    ("Phone", "phone"),
+    ("Website", "website"),
+    ("Why a lead", "why"),
+    ("Pitch", "opener"),
+    ("Address", "address"),
+    ("Source", "source"),
+    ("Source URL", "source_url"),
 ]
 
-register(Vertical(
-    key="seo_audit",
-    label="Businesses with a weak/slow site (SEO & performance)",
-    description=("Finds businesses that already have a site but it's slow, "
-                 "insecure, not mobile-friendly, or on a DIY builder — SEO/perf work."),
-    overture_categories=[],
-    osm_tags=BROAD_OSM_TAGS,
-    keep_chains=False,
-    score_fn=_score,
-    enrich_fn=audit_enrich,
-    opener_fn=_opener,
-    columns=COLUMNS,
-))
+register(
+    Vertical(
+        key="seo_audit",
+        label="Businesses with a weak/slow site (SEO & performance)",
+        description=(
+            "Finds businesses that already have a site but it's slow, "
+            "insecure, not mobile-friendly, or on a DIY builder — SEO/perf work."
+        ),
+        overture_categories=[],
+        osm_tags=BROAD_OSM_TAGS,
+        keep_chains=False,
+        score_fn=_score,
+        enrich_fn=audit_enrich,
+        opener_fn=_opener,
+        columns=COLUMNS,
+    )
+)

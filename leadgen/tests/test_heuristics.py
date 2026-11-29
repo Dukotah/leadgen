@@ -2,6 +2,7 @@
 Tests for the audit + enrichment heuristics against realistic website fixtures.
 Run:  python leadgen/tests/test_heuristics.py
 """
+
 import os
 import sys
 
@@ -20,6 +21,7 @@ def _pages(html):
 
 # ── roster sizing ─────────────────────────────────────────────────────────────
 
+
 def test_roster_count_distinct():
     # TEAM_PAGE: 4 distinct /team/ profile links
     assert estimate_roster(_pages(F.TEAM_PAGE)) == 4
@@ -30,6 +32,7 @@ def test_roster_count_distinct():
 
 
 # ── decision-maker extraction ─────────────────────────────────────────────────
+
 
 def test_decision_maker_prefers_senior_title():
     name, title = find_decision_maker(_pages(F.TEAM_PAGE), TITLES)
@@ -44,12 +47,14 @@ def test_decision_maker_none_when_absent():
 
 # ── phrase detection ──────────────────────────────────────────────────────────
 
+
 def test_find_phrases():
     present = find_phrases(_pages(F.WIX_SITE), ["wix", "shopify", "squarespace"])
     assert present == ["wix"]
 
 
 # ── website audit signals ─────────────────────────────────────────────────────
+
 
 def test_audit_flags_diy_and_http():
     a = audit_from_html(F.WIX_SITE, "http://joes.example", reachable=True)
@@ -80,12 +85,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

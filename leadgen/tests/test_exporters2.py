@@ -3,6 +3,7 @@ Pure tests for the second batch of leadgen.exporters helpers:
 write_tsv, append_to_master, run_completion_hook.
 Run:  python leadgen/tests/test_exporters2.py
 """
+
 import csv
 import os
 import sys
@@ -10,10 +11,13 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from leadgen.exporters import write_tsv, append_to_master, run_completion_hook
+from leadgen.exporters import append_to_master, run_completion_hook, write_tsv
 
 COLUMNS = [
-    ("Name", "name"), ("Tier", "tier"), ("City", "city"), ("Phone", "phone"),
+    ("Name", "name"),
+    ("Tier", "tier"),
+    ("City", "city"),
+    ("Phone", "phone"),
 ]
 
 LEADS = [
@@ -67,22 +71,28 @@ def test_append_to_master_adds_then_dedupes():
 def test_append_to_master_custom_key_fn():
     with tempfile.TemporaryDirectory() as d:
         master = os.path.join(d, "m.csv")
-        key = lambda r: (r.get("city") or "").lower()
-        a = [{"name": "X", "tier": "A", "city": "Austin", "phone": "1"},
-             {"name": "Y", "tier": "B", "city": "Austin", "phone": "2"}]
+
+        def key(r):
+            return (r.get("city") or "").lower()
+
+        a = [
+            {"name": "X", "tier": "A", "city": "Austin", "phone": "1"},
+            {"name": "Y", "tier": "B", "city": "Austin", "phone": "2"},
+        ]
         # both share city "Austin" -> only first kept
         assert append_to_master(a, COLUMNS, master, key_fn=key) == 1
 
 
 def test_run_completion_hook_success():
-    rc = run_completion_hook(sys.executable + " -c \"import sys,json; json.load(sys.stdin)\"",
-                             {"total": 3, "tier_a": 1})
+    rc = run_completion_hook(
+        sys.executable + ' -c "import sys,json; json.load(sys.stdin)"', {"total": 3, "tier_a": 1}
+    )
     assert rc == 0
 
 
 def test_run_completion_hook_bad_command_no_raise():
     # a command that exits nonzero must return nonzero (or -1) without raising
-    rc = run_completion_hook(sys.executable + " -c \"import sys; sys.exit(7)\"", {})
+    rc = run_completion_hook(sys.executable + ' -c "import sys; sys.exit(7)"', {})
     assert rc != 0
     # empty command -> -1, no raise
     assert run_completion_hook("", {"x": 1}) == -1
@@ -93,12 +103,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

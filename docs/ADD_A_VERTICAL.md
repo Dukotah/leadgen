@@ -13,24 +13,21 @@ CLI, and the GUI.
 
 ```python
 Vertical(
-    key="web_design",                 # CLI id (lowercase, no spaces)
-    label="Local businesses that need a website",   # shown in --list / GUI
+    key="web_design",  # CLI id (lowercase, no spaces)
+    label="Local businesses that need a website",  # shown in --list / GUI
     description="One line about who this finds.",
-
     # --- targeting: which businesses to collect ---
-    overture_categories=[],           # substring match on Overture's category; [] = all
+    overture_categories=[],  # substring match on Overture's category; [] = all
     osm_tags=["amenity=restaurant"],  # "key=value" tags for the OSM source
-    keep_chains=False,                # drop national chains (brand set) or keep them
-
+    keep_chains=False,  # drop national chains (brand set) or keep them
     # --- behavior hooks (only score_fn is required) ---
-    score_fn=_score,                  # rec -> (score:int, tier:str, reasons:str)
-    enrich_fn=_enrich,                # rec, ctx -> rec  (visit the site, add signal)
-    opener_fn=_opener,                # rec -> str        (a suggested pitch line)
-    suppression_fn=None,              # cfg -> {normalized_name: competitor_label}
-
-    config={},                        # arbitrary blob passed to your hooks
-    competitor_input=None,            # GUI: {config_key, label, help} for a textarea
-    columns=[("Tier","tier"), ("Business","name"), ...],   # output column order
+    score_fn=_score,  # rec -> (score:int, tier:str, reasons:str)
+    enrich_fn=_enrich,  # rec, ctx -> rec  (visit the site, add signal)
+    opener_fn=_opener,  # rec -> str        (a suggested pitch line)
+    suppression_fn=None,  # cfg -> {normalized_name: competitor_label}
+    config={},  # arbitrary blob passed to your hooks
+    competitor_input=None,  # GUI: {config_key, label, help} for a textarea
+    columns=[("Tier", "tier"), ("Business", "name"), ...],  # output column order
 )
 ```
 
@@ -42,9 +39,11 @@ Every hook takes and returns plain dicts, so verticals stay simple and unit-test
 def _score(rec: dict) -> tuple[int, str, str]:
     score, why = 0, []
     if not rec.get("website"):
-        score += 60; why.append("NO WEBSITE")
+        score += 60
+        why.append("NO WEBSITE")
     if rec.get("phone"):
-        score += 4;  why.append("phone listed")
+        score += 4
+        why.append("phone listed")
     tier = "A" if score >= 40 else "B" if score >= 15 else "C"
     return score, tier, "; ".join(why)
 ```
@@ -58,8 +57,22 @@ by `score` descending.
 Collectors hand your hooks a normalized dict:
 
 ```python
-{ "name", "category", "website", "phone", "email", "address",
-  "city", "state", "zip", "lat", "lon", "brand", "source", "source_url" }
+{
+    "name",
+    "category",
+    "website",
+    "phone",
+    "email",
+    "address",
+    "city",
+    "state",
+    "zip",
+    "lat",
+    "lon",
+    "brand",
+    "source",
+    "source_url",
+}
 ```
 
 Your `enrich_fn` can add any keys it likes; `score_fn` reads whatever it needs;
@@ -73,6 +86,7 @@ shared helpers in `leadgen/audit.py` and `leadgen/enrich.py`:
 ```python
 from ..audit import audit_website, audit_from_html, is_weak_url
 from ..enrich import fetch_pages, estimate_roster, find_decision_maker, find_phrases
+
 
 def _enrich(rec, ctx):
     site = rec.get("website") or ""
@@ -111,6 +125,7 @@ already using them. Wire `suppression_fn` to `build_suppression_set` and expose 
 ```python
 from ..suppression import build_suppression_set
 
+
 def _suppress(cfg):
     return build_suppression_set(cfg.get("competitor_urls", {}))
 ```
@@ -124,12 +139,13 @@ re-approach when a contract lapses. The engine sets `rec["suppressed"]` /
 ```python
 # bottom of leadgen/verticals/my_vertical.py
 from .. import register, Vertical
+
 register(Vertical(key="my_vertical", label="…", score_fn=_score, columns=[...]))
 ```
 
 ```python
 # leadgen/verticals/__init__.py
-from . import web_design   # noqa: F401
+from . import web_design  # noqa: F401
 from . import my_vertical  # noqa: F401
 ```
 

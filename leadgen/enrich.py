@@ -11,6 +11,7 @@ Nothing here is vertical-specific; the vertical supplies the paths/markers/title
 The estimators are written to resist the two common traps: roster links counted
 twice (image + name) and the same roster echoed in nav/footer across pages.
 """
+
 from __future__ import annotations
 
 import re
@@ -39,14 +40,18 @@ def fetch_pages(base_url: str, paths: list[str], cap: int = 4) -> dict[str, str]
 
 
 # Agent-profile link patterns: /agent/slug, /agents/slug, /team/slug, /our-team/slug
-_AGENT_HREF = re.compile(r'href="[^"]*/(?:agent|agents|team|our-team|associates?)/'
-                         r'([a-z0-9][a-z0-9\-_]{1,60})/?["#?]', re.IGNORECASE)
+_AGENT_HREF = re.compile(
+    r'href="[^"]*/(?:agent|agents|team|our-team|associates?)/'
+    r'([a-z0-9][a-z0-9\-_]{1,60})/?["#?]',
+    re.IGNORECASE,
+)
 # License numbers are a near-unique per-agent fingerprint.
-_LICENSE = re.compile(r'(?:dre|calbre|lic|license|bre)\s*#?\s*(\d{6,8})', re.IGNORECASE)
+_LICENSE = re.compile(r"(?:dre|calbre|lic|license|bre)\s*#?\s*(\d{6,8})", re.IGNORECASE)
 
 
-def estimate_roster(pages: dict[str, str], extra_card_patterns: list[str] | None = None,
-                    cap: int = 1000) -> int:
+def estimate_roster(
+    pages: dict[str, str], extra_card_patterns: list[str] | None = None, cap: int = 1000
+) -> int:
     """Best estimate of how many people a business lists (team size), de-duplicated.
 
     Strategy — take the strongest of three DISTINCT-count signals (not raw
@@ -111,16 +116,35 @@ def find_decision_maker(pages: dict[str, str], titles: list[str]) -> tuple[str, 
                 name = _clean_name(raw_name)
                 if not name:
                     continue
-                rank = next((i for i, t in enumerate(ordered)
-                             if t.lower() == title.lower()), len(ordered))
+                rank = next(
+                    (i for i, t in enumerate(ordered) if t.lower() == title.lower()), len(ordered)
+                )
                 if rank < best_rank:
                     best, best_rank = (name, title), rank
     return best
 
 
-_NON_NAME_WORDS = {"our", "the", "meet", "team", "about", "contact", "broker",
-                   "owner", "agent", "agents", "realtor", "realtors", "transaction",
-                   "coordinator", "join", "careers", "home", "welcome", "us"}
+_NON_NAME_WORDS = {
+    "our",
+    "the",
+    "meet",
+    "team",
+    "about",
+    "contact",
+    "broker",
+    "owner",
+    "agent",
+    "agents",
+    "realtor",
+    "realtors",
+    "transaction",
+    "coordinator",
+    "join",
+    "careers",
+    "home",
+    "welcome",
+    "us",
+}
 
 
 def _clean_name(raw: str) -> str:

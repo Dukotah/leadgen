@@ -10,6 +10,7 @@ These are small, dependency-light primitives the collect step can lean on:
 They mirror the existing retry/backoff style in sources._overpass_query (a small
 fixed number of attempts, sleep between them) without changing it.
 """
+
 from __future__ import annotations
 
 import threading
@@ -37,7 +38,7 @@ def retry(fn, tries: int = 3, backoff: float = 1.0, exc=(Exception,)):
             last = e
             if attempt == tries - 1:
                 break
-            time.sleep(backoff * (2 ** attempt))
+            time.sleep(backoff * (2**attempt))
     assert last is not None
     raise last
 

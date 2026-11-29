@@ -11,29 +11,30 @@ Hook functions all take/return plain dicts so verticals stay simple and testable
     enrich_fn(rec, ctx)  -> mutates/returns rec with extra fields  (optional)
     score_fn(rec)        -> (score:int, tier:str, reasons:str)     (required)
     opener_fn(rec)       -> str  call/email opener                 (optional)
-    suppression_fn(cfg)  -> set[str] normalized names to sink      (optional)
+    suppression_fn(cfg)  -> {normalized_name: competitor_label}    (optional)
 """
+
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable, Optional
 
 
 @dataclass
 class Vertical:
-    key: str                      # cli id, e.g. "web_design"
-    label: str                    # human name, e.g. "Local businesses that need a website"
+    key: str  # cli id, e.g. "web_design"
+    label: str  # human name, e.g. "Local businesses that need a website"
 
     # --- targeting: which businesses to collect ---
     overture_categories: list[str] = field(default_factory=list)  # substring match
-    osm_tags: list[str] = field(default_factory=list)             # "k=v"
-    keep_chains: bool = False     # drop national chains (or keep+flag them)
+    osm_tags: list[str] = field(default_factory=list)  # "k=v"
+    keep_chains: bool = False  # drop national chains (or keep+flag them)
 
     # --- behavior hooks ---
-    score_fn: Optional[Callable[[dict], tuple[int, str, str]]] = None
-    enrich_fn: Optional[Callable[[dict, dict], dict]] = None
-    opener_fn: Optional[Callable[[dict], str]] = None
-    suppression_fn: Optional[Callable[[dict], set]] = None
+    score_fn: Callable[[dict], tuple[int, str, str]] | None = None
+    enrich_fn: Callable[[dict, dict], dict] | None = None
+    opener_fn: Callable[[dict], str] | None = None
+    suppression_fn: Callable[[dict], dict[str, str]] | None = None
 
     # --- config blob passed to hooks (fingerprints, competitor seeds, weights…) ---
     config: dict = field(default_factory=dict)

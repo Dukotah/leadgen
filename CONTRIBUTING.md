@@ -57,20 +57,31 @@ A vertical is a plain dataclass — no subclassing. Drop one file in
 ```python
 from leadgen import register, Vertical
 
+
 def _score(rec):
     score, why = 0, []
     if not rec.get("website"):
-        score += 60; why.append("NO WEBSITE")
+        score += 60
+        why.append("NO WEBSITE")
     return score, ("A" if score >= 40 else "C"), "; ".join(why)
 
-register(Vertical(
-    key="my_vertical",
-    label="What I'm prospecting for",
-    osm_tags=["shop=bakery", "amenity=cafe"],
-    score_fn=_score,
-    columns=[("Tier", "tier"), ("Score", "score"), ("Business", "name"),
-             ("Phone", "phone"), ("Website", "website"), ("Why", "why")],
-))
+
+register(
+    Vertical(
+        key="my_vertical",
+        label="What I'm prospecting for",
+        osm_tags=["shop=bakery", "amenity=cafe"],
+        score_fn=_score,
+        columns=[
+            ("Tier", "tier"),
+            ("Score", "score"),
+            ("Business", "name"),
+            ("Phone", "phone"),
+            ("Website", "website"),
+            ("Why", "why"),
+        ],
+    )
+)
 ```
 
 Optional hooks: `enrich_fn`, `opener_fn`, `suppression_fn`. The full walkthrough —

@@ -24,15 +24,17 @@ Public API:
     load_do_not_contact(path_or_text, is_text=False) -> set[str]
     filter_new(records, seen_keys) -> list[dict]
 """
+
 from __future__ import annotations
 
 import math
 import re
+from typing import TextIO
 
 from .suppression import norm
 
-
 # ── phones ────────────────────────────────────────────────────────────────────
+
 
 def normalize_phone(s: str, default_country: str = "US") -> str:
     """Return an E.164-ish string ('+15125550100') for a plausible US phone.
@@ -69,9 +71,25 @@ def normalize_phone(s: str, default_country: str = "US") -> str:
 # ── names ─────────────────────────────────────────────────────────────────────
 
 _PLACEHOLDER_NAMES = {
-    "", "na", "n/a", "none", "null", "test", "testing", "unknown",
-    "tbd", "xxx", "asdf", "business", "company", "no name", "noname",
-    "sample", "example", "placeholder", "untitled",
+    "",
+    "na",
+    "n/a",
+    "none",
+    "null",
+    "test",
+    "testing",
+    "unknown",
+    "tbd",
+    "xxx",
+    "asdf",
+    "business",
+    "company",
+    "no name",
+    "noname",
+    "sample",
+    "example",
+    "placeholder",
+    "untitled",
 }
 
 
@@ -117,8 +135,7 @@ def haversine_m(lat1, lon1, lat2, lon2) -> float:
     phi1, phi2 = math.radians(a1), math.radians(a2)
     dphi = math.radians(a2 - a1)
     dlam = math.radians(o2 - o1)
-    h = (math.sin(dphi / 2) ** 2
-         + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2)
+    h = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2
     return 2 * _EARTH_R_M * math.asin(min(1.0, math.sqrt(h)))
 
 
@@ -131,6 +148,7 @@ def geo_close(a: dict, b: dict, meters: float = 75) -> bool:
 
 
 # ── dedupe ────────────────────────────────────────────────────────────────────
+
 
 def dedupe_key(rec: dict) -> str:
     """A robust cross-source key: normalized name + normalized phone.
@@ -148,8 +166,18 @@ def dedupe_key(rec: dict) -> str:
 
 # Fields filled from `other` when `primary` is missing them (non-empty wins).
 _FILL_FIELDS = (
-    "category", "website", "phone", "email", "address", "city", "state",
-    "zip", "lat", "lon", "brand", "source_url",
+    "category",
+    "website",
+    "phone",
+    "email",
+    "address",
+    "city",
+    "state",
+    "zip",
+    "lat",
+    "lon",
+    "brand",
+    "source_url",
 )
 
 
@@ -235,8 +263,9 @@ def cross_source_dedupe(records: list[dict], meters: float = 75) -> list[dict]:
                     target = cand
                     break
                 # no usable coords on one/both → fall back to name-only identity
-                if haversine_m(cand.get("lat"), cand.get("lon"),
-                               rec.get("lat"), rec.get("lon")) == float("inf"):
+                if haversine_m(
+                    cand.get("lat"), cand.get("lon"), rec.get("lat"), rec.get("lon")
+                ) == float("inf"):
                     target = cand
                     break
 
@@ -266,11 +295,62 @@ _ZIP_RE = re.compile(r"\b(\d{5})(?:-\d{4})?\b")
 # Two-letter US state/territory abbreviations (so a random 2-letter word like
 # "St" or "Dr" in a street name isn't mistaken for a state).
 _US_STATES = {
-    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID",
-    "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS",
-    "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK",
-    "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
-    "WI", "WY", "DC", "PR", "VI", "GU", "AS", "MP",
+    "AL",
+    "AK",
+    "AZ",
+    "AR",
+    "CA",
+    "CO",
+    "CT",
+    "DE",
+    "FL",
+    "GA",
+    "HI",
+    "ID",
+    "IL",
+    "IN",
+    "IA",
+    "KS",
+    "KY",
+    "LA",
+    "ME",
+    "MD",
+    "MA",
+    "MI",
+    "MN",
+    "MS",
+    "MO",
+    "MT",
+    "NE",
+    "NV",
+    "NH",
+    "NJ",
+    "NM",
+    "NY",
+    "NC",
+    "ND",
+    "OH",
+    "OK",
+    "OR",
+    "PA",
+    "RI",
+    "SC",
+    "SD",
+    "TN",
+    "TX",
+    "UT",
+    "VT",
+    "VA",
+    "WA",
+    "WV",
+    "WI",
+    "WY",
+    "DC",
+    "PR",
+    "VI",
+    "GU",
+    "AS",
+    "MP",
 }
 
 
@@ -292,14 +372,14 @@ def parse_address(addr: str) -> dict:
 
     # zip: last 5-digit (optionally +4) token wins.
     zm = None
-    for zm in _ZIP_RE.finditer(s):
-        pass
+    for match in _ZIP_RE.finditer(s):
+        zm = match
     if zm:
         out["zip"] = zm.group(1)
 
     # state: prefer a 2-letter US abbrev that appears just before the zip (or at
     # the tail); scan right-to-left so a street word like "St" doesn't win.
-    upto = s[:zm.start()] if zm else s
+    upto = s[: zm.start()] if zm else s
     state_tok = ""
     for m in _STATE_RE.finditer(upto):
         cand = m.group(1).upper()
@@ -324,7 +404,10 @@ def parse_address(addr: str) -> dict:
 # ── closed-business detection ───────────────────────────────────────────────────
 
 _CLOSED_SIGNALS = (
-    "disused", "abandoned", "permanently closed", "(closed)",
+    "disused",
+    "abandoned",
+    "permanently closed",
+    "(closed)",
 )
 
 
@@ -338,28 +421,65 @@ def is_closed(rec: dict) -> bool:
     rec = rec or {}
     if rec.get("closed") or rec.get("date_closed"):
         return True
-    hay = " ".join(
-        str(rec.get(k) or "") for k in ("category", "source_url", "name")
-    ).lower()
+    hay = " ".join(str(rec.get(k) or "") for k in ("category", "source_url", "name")).lower()
     return any(sig in hay for sig in _CLOSED_SIGNALS)
 
 
 # ── chain / franchise detection ─────────────────────────────────────────────────
 
 _DEFAULT_BRANDS = {
-    "mcdonalds", "starbucks", "subway", "walmart", "target", "burgerking",
-    "wendys", "tacobell", "dunkin", "dunkindonuts", "kfc", "pizzahut",
-    "dominos", "chipotle", "chickfila", "costco", "walgreens", "cvs",
-    "cvspharmacy", "homedepot", "lowes", "bestbuy", "7eleven", "dollargeneral",
-    "dollartree", "familydollar", "wellsfargo", "bankofamerica", "chase",
-    "ups", "fedex", "shell", "chevron", "exxon", "circlek", "autozone",
-    "oreillyautoparts", "jiffylube", "marriott", "hilton", "holidayinn",
-    "applebees", "ihop", "dennys", "panerabread", "papajohns", "littlecaesars",
+    "mcdonalds",
+    "starbucks",
+    "subway",
+    "walmart",
+    "target",
+    "burgerking",
+    "wendys",
+    "tacobell",
+    "dunkin",
+    "dunkindonuts",
+    "kfc",
+    "pizzahut",
+    "dominos",
+    "chipotle",
+    "chickfila",
+    "costco",
+    "walgreens",
+    "cvs",
+    "cvspharmacy",
+    "homedepot",
+    "lowes",
+    "bestbuy",
+    "7eleven",
+    "dollargeneral",
+    "dollartree",
+    "familydollar",
+    "wellsfargo",
+    "bankofamerica",
+    "chase",
+    "ups",
+    "fedex",
+    "shell",
+    "chevron",
+    "exxon",
+    "circlek",
+    "autozone",
+    "oreillyautoparts",
+    "jiffylube",
+    "marriott",
+    "hilton",
+    "holidayinn",
+    "applebees",
+    "ihop",
+    "dennys",
+    "panerabread",
+    "papajohns",
+    "littlecaesars",
 }
 
 # Franchise/store-number patterns that scream "chain location".
 _CHAIN_PATTERNS = (
-    re.compile(r"#\s*\d+\b"),                 # "Subway #2031"
+    re.compile(r"#\s*\d+\b"),  # "Subway #2031"
     re.compile(r"\bstore\s*#?\s*\d+\b", re.I),  # "Store #14"
 )
 
@@ -413,8 +533,7 @@ def field_confidence(rec: dict) -> dict:
     out["website"] = verdict("website", "." in website and " " not in website.strip())
 
     phone = str(rec.get("phone") or "")
-    out["phone"] = verdict("phone", bool(_E164_RE.match(phone))
-                           or bool(normalize_phone(phone)))
+    out["phone"] = verdict("phone", bool(_E164_RE.match(phone)) or bool(normalize_phone(phone)))
 
     email = str(rec.get("email") or "")
     out["email"] = verdict("email", bool(_EMAIL_RE.match(email.strip())))
@@ -427,6 +546,7 @@ def field_confidence(rec: dict) -> dict:
 
 # ── do-not-contact list ─────────────────────────────────────────────────────────
 
+
 def load_do_not_contact(path_or_text: str, is_text: bool = False) -> set[str]:
     """Normalized business names to suppress, from a CSV (file path or raw text).
 
@@ -437,8 +557,10 @@ def load_do_not_contact(path_or_text: str, is_text: bool = False) -> set[str]:
     """
     import csv
     import io
+
     if not path_or_text:
         return set()
+    f: TextIO
     if is_text:
         f = io.StringIO(path_or_text)
     else:
@@ -451,8 +573,16 @@ def load_do_not_contact(path_or_text: str, is_text: bool = False) -> set[str]:
     if not rows:
         return set()
     header = [h.strip().lower() for h in rows[0]]
-    name_keys = ("company name", "company", "business", "business name",
-                 "brokerage", "name", "account name", "organization")
+    name_keys = (
+        "company name",
+        "company",
+        "business",
+        "business name",
+        "brokerage",
+        "name",
+        "account name",
+        "organization",
+    )
     col = next((i for i, h in enumerate(header) if h in name_keys), 0)
     out: set[str] = set()
     for row in rows[1:]:
@@ -464,6 +594,7 @@ def load_do_not_contact(path_or_text: str, is_text: bool = False) -> set[str]:
 
 
 # ── cross-run dedupe ─────────────────────────────────────────────────────────────
+
 
 def filter_new(records: list[dict], seen_keys: set[str]) -> list[dict]:
     """Drop records whose dedupe_key is already in `seen_keys` (cross-run dedupe).

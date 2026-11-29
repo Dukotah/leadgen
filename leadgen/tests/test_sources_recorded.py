@@ -13,16 +13,17 @@ ALSO sets a global guard that raises if any un-patched requests.get/post is hit.
 
 Run:  python leadgen/tests/test_sources_recorded.py
 """
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from leadgen import sources as S
 from leadgen import extra_sources as X
-
+from leadgen import sources as S
 
 # ── fake Response + monkeypatch helpers ──────────────────────────────────────
+
 
 class FakeResponse:
     """Minimal stand-in for a requests.Response: .status_code / .json() / .text."""
@@ -62,28 +63,41 @@ def _make_get(responses):
 def _make_post(response):
     def fake_post(url, *args, **kwargs):
         return response
+
     return fake_post
 
 
 # ── Socrata: catalog search JSON + dataset JSON ───────────────────────────────
 
+
 def test_socrata_collect_catalog_then_dataset():
     # First requests.get -> catalog discovery; second -> the dataset rows.
-    catalog = FakeResponse(json_data={"results": [
-        {
-            "metadata": {"domain": "data.austintexas.gov"},
-            "resource": {"id": "abcd-1234", "name": "Austin Business Licenses"},
-        },
-        # noise row that must be filtered out (no domain/id)
-        {"metadata": {}, "resource": {"name": "unrelated"}},
-    ]})
-    dataset = FakeResponse(json_data=[
-        {"business_name": "Joe's Tacos", "address": "1 Main St",
-         "city": "Austin", "state": "TX", "zip_code": "78701",
-         "phone": "5125550100"},
-        {"dba_name": "Bright Smile Dental", "city": "Austin"},
-        {"city": "Austin"},  # nameless -> dropped
-    ])
+    catalog = FakeResponse(
+        json_data={
+            "results": [
+                {
+                    "metadata": {"domain": "data.austintexas.gov"},
+                    "resource": {"id": "abcd-1234", "name": "Austin Business Licenses"},
+                },
+                # noise row that must be filtered out (no domain/id)
+                {"metadata": {}, "resource": {"name": "unrelated"}},
+            ]
+        }
+    )
+    dataset = FakeResponse(
+        json_data=[
+            {
+                "business_name": "Joe's Tacos",
+                "address": "1 Main St",
+                "city": "Austin",
+                "state": "TX",
+                "zip_code": "78701",
+                "phone": "5125550100",
+            },
+            {"dba_name": "Bright Smile Dental", "city": "Austin"},
+            {"city": "Austin"},  # nameless -> dropped
+        ]
+    )
     orig = S.requests.get
     try:
         S.requests.get = _make_get([catalog, dataset])
@@ -103,15 +117,18 @@ def test_socrata_collect_catalog_then_dataset():
 
 def test_socrata_collect_explicit_dataset_bypasses_catalog():
     # When datasets= is given, only the dataset read happens (one GET).
-    dataset = FakeResponse(json_data=[
-        {"company_name": "Acme LLC", "city": "Reno", "state": "NV"},
-    ])
+    dataset = FakeResponse(
+        json_data=[
+            {"company_name": "Acme LLC", "city": "Reno", "state": "NV"},
+        ]
+    )
     orig = S.requests.get
     try:
         fake = _make_get(dataset)
         S.requests.get = fake
         recs = S.socrata_collect(
-            "Reno, Nevada", log=lambda *_: None,
+            "Reno, Nevada",
+            log=lambda *_: None,
             datasets=[{"domain": "data.reno.gov", "id": "wxyz-9999"}],
         )
     finally:
@@ -125,20 +142,30 @@ def test_socrata_collect_explicit_dataset_bypasses_catalog():
 
 # ── NPI / NPPES JSON ──────────────────────────────────────────────────────────
 
+
 def test_npi_collect_parses_nppes_json():
-    page = FakeResponse(json_data={"results": [
-        {
-            "number": "1234567890",
-            "basic": {"organization_name": "Cedar Dental Group"},
-            "addresses": [
-                {"address_purpose": "MAILING", "city": "Elsewhere"},
-                {"address_purpose": "LOCATION", "address_1": "12 Oak St",
-                 "city": "AUSTIN", "state": "TX", "postal_code": "787011234",
-                 "telephone_number": "512-555-0100"},
-            ],
-            "taxonomies": [{"desc": "Dentist", "primary": True}],
-        },
-    ]})
+    page = FakeResponse(
+        json_data={
+            "results": [
+                {
+                    "number": "1234567890",
+                    "basic": {"organization_name": "Cedar Dental Group"},
+                    "addresses": [
+                        {"address_purpose": "MAILING", "city": "Elsewhere"},
+                        {
+                            "address_purpose": "LOCATION",
+                            "address_1": "12 Oak St",
+                            "city": "AUSTIN",
+                            "state": "TX",
+                            "postal_code": "787011234",
+                            "telephone_number": "512-555-0100",
+                        },
+                    ],
+                    "taxonomies": [{"desc": "Dentist", "primary": True}],
+                },
+            ]
+        }
+    )
     orig = S.requests.get
     try:
         # Same page for every call; the collector stops because len < 200.
@@ -161,18 +188,31 @@ def test_npi_collect_parses_nppes_json():
 
 # ── ArcGIS feature-service JSON ───────────────────────────────────────────────
 
+
 def test_arcgis_collect_parses_features():
-    feats = FakeResponse(json_data={"features": [
-        {"attributes": {"business_name": "Lakeside Cafe", "city": "Boulder",
-                        "state": "CO", "zip": "80301", "phone": "3035550100"}},
-        {"attributes": {"licensee_name": "Mountain Spa", "city": "Boulder"}},
-        {"attributes": {"city": "Boulder"}},  # nameless -> dropped
-    ]})
+    feats = FakeResponse(
+        json_data={
+            "features": [
+                {
+                    "attributes": {
+                        "business_name": "Lakeside Cafe",
+                        "city": "Boulder",
+                        "state": "CO",
+                        "zip": "80301",
+                        "phone": "3035550100",
+                    }
+                },
+                {"attributes": {"licensee_name": "Mountain Spa", "city": "Boulder"}},
+                {"attributes": {"city": "Boulder"}},  # nameless -> dropped
+            ]
+        }
+    )
     orig = S.requests.get
     try:
         S.requests.get = _make_get(feats)
         recs = S.arcgis_collect(
-            "Boulder, Colorado", log=lambda *_: None,
+            "Boulder, Colorado",
+            log=lambda *_: None,
             layers=["https://maps.example.gov/arcgis/rest/services/Lic/FeatureServer/0"],
         )
     finally:
@@ -192,30 +232,44 @@ def test_arcgis_collect_parses_features():
 
 # ── OSM via Overpass (requests.post) ──────────────────────────────────────────
 
+
 def test_osm_collect_parses_overpass_elements():
-    elements = FakeResponse(json_data={"elements": [
-        {
-            "type": "node", "id": 111, "lat": 30.27, "lon": -97.74,
-            "tags": {
-                "name": "Franklin BBQ", "amenity": "restaurant",
-                "addr:housenumber": "900", "addr:street": "E 11th St",
-                "addr:city": "Austin", "addr:state": "TX",
-                "addr:postcode": "78702", "phone": "512-555-0199",
-                "website": "https://franklinbbq.example",
-            },
-        },
-        {
-            "type": "way", "id": 222,
-            "center": {"lat": 30.30, "lon": -97.70},
-            "tags": {"operator": "Tiny Shop", "shop": "convenience"},
-        },
-        {"type": "node", "id": 333, "tags": {"amenity": "bench"}},  # no name -> dropped
-    ]})
+    elements = FakeResponse(
+        json_data={
+            "elements": [
+                {
+                    "type": "node",
+                    "id": 111,
+                    "lat": 30.27,
+                    "lon": -97.74,
+                    "tags": {
+                        "name": "Franklin BBQ",
+                        "amenity": "restaurant",
+                        "addr:housenumber": "900",
+                        "addr:street": "E 11th St",
+                        "addr:city": "Austin",
+                        "addr:state": "TX",
+                        "addr:postcode": "78702",
+                        "phone": "512-555-0199",
+                        "website": "https://franklinbbq.example",
+                    },
+                },
+                {
+                    "type": "way",
+                    "id": 222,
+                    "center": {"lat": 30.30, "lon": -97.70},
+                    "tags": {"operator": "Tiny Shop", "shop": "convenience"},
+                },
+                {"type": "node", "id": 333, "tags": {"amenity": "bench"}},  # no name -> dropped
+            ]
+        }
+    )
     orig = S.requests.post
     try:
         S.requests.post = _make_post(elements)
         recs = S.osm_collect(
-            (30.10, -97.95, 30.52, -97.55), ["amenity=restaurant", "shop"],
+            (30.10, -97.95, 30.52, -97.55),
+            ["amenity=restaurant", "shop"],
             log=lambda *_: None,
         )
     finally:
@@ -240,6 +294,7 @@ def test_osm_collect_parses_overpass_elements():
 
 
 # ── extra_sources.url_csv_collect (requests.get -> CSV text) ──────────────────
+
 
 def test_url_csv_collect_parses_csv_text():
     csv_text = (
@@ -267,22 +322,29 @@ def test_url_csv_collect_parses_csv_text():
 
 # ── BONUS: Wikidata SPARQL JSON ───────────────────────────────────────────────
 
+
 def test_wikidata_collect_parses_sparql_json():
-    resp = FakeResponse(json_data={"results": {"bindings": [
-        {
-            "item": {"value": "http://www.wikidata.org/entity/Q42"},
-            "itemLabel": {"value": "Sample Museum"},
-            "website": {"value": "https://museum.example"},
-            "coord": {"value": "Point(-97.74 30.27)"},
-        },
-        # unlabeled item: label fell back to the Q-id -> dropped
-        {
-            "item": {"value": "http://www.wikidata.org/entity/Q99"},
-            "itemLabel": {"value": "Q99"},
-            "website": {"value": "https://nope.example"},
-            "coord": {"value": "Point(-97.7 30.3)"},
-        },
-    ]}})
+    resp = FakeResponse(
+        json_data={
+            "results": {
+                "bindings": [
+                    {
+                        "item": {"value": "http://www.wikidata.org/entity/Q42"},
+                        "itemLabel": {"value": "Sample Museum"},
+                        "website": {"value": "https://museum.example"},
+                        "coord": {"value": "Point(-97.74 30.27)"},
+                    },
+                    # unlabeled item: label fell back to the Q-id -> dropped
+                    {
+                        "item": {"value": "http://www.wikidata.org/entity/Q99"},
+                        "itemLabel": {"value": "Q99"},
+                        "website": {"value": "https://nope.example"},
+                        "coord": {"value": "Point(-97.7 30.3)"},
+                    },
+                ]
+            }
+        }
+    )
     orig = X.requests.get
     try:
         X.requests.get = _make_get(resp)
@@ -301,21 +363,34 @@ def test_wikidata_collect_parses_sparql_json():
 
 # ── BONUS: data.gov CKAN JSON (package_search + datastore_search) ─────────────
 
+
 def test_ckan_collect_parses_package_and_datastore():
-    package_search = FakeResponse(json_data={"result": {"results": [
-        {
-            "name": "austin-business-licenses",
-            "title": "Austin Business Licenses",
-            "resources": [
-                {"id": "res-1", "format": "CSV", "datastore_active": True},
-            ],
-        },
-    ]}})
-    datastore = FakeResponse(json_data={"result": {"records": [
-        {"business_name": "Joe's Tacos", "city": "Austin", "state": "TX"},
-        {"company_name": "Acme LLC", "city": "Austin"},
-        {"city": "Austin"},  # nameless -> dropped
-    ]}})
+    package_search = FakeResponse(
+        json_data={
+            "result": {
+                "results": [
+                    {
+                        "name": "austin-business-licenses",
+                        "title": "Austin Business Licenses",
+                        "resources": [
+                            {"id": "res-1", "format": "CSV", "datastore_active": True},
+                        ],
+                    },
+                ]
+            }
+        }
+    )
+    datastore = FakeResponse(
+        json_data={
+            "result": {
+                "records": [
+                    {"business_name": "Joe's Tacos", "city": "Austin", "state": "TX"},
+                    {"company_name": "Acme LLC", "city": "Austin"},
+                    {"city": "Austin"},  # nameless -> dropped
+                ]
+            }
+        }
+    )
     orig = X.requests.get
     try:
         X.requests.get = _make_get([package_search, datastore])
@@ -333,6 +408,7 @@ def test_ckan_collect_parses_package_and_datastore():
 
 # ── runner with a hard no-network guard ───────────────────────────────────────
 
+
 def _install_network_guard():
     """Replace requests.get/post on both modules with a guard that raises.
 
@@ -340,6 +416,7 @@ def _install_network_guard():
     triggers the guard. If any code path reaches an un-patched requests call, the
     guard fires and the test ERRORs — proving the offline coverage is real.
     """
+
     def boom(*_a, **_k):
         raise AssertionError("network access attempted (requests not patched)")
 
@@ -351,8 +428,10 @@ def _install_network_guard():
 def _run_all():
     # Snapshot originals, install the global guard, run, then restore.
     saved = {
-        "s_get": S.requests.get, "s_post": S.requests.post,
-        "x_get": X.requests.get, "x_post": X.requests.post,
+        "s_get": S.requests.get,
+        "s_post": S.requests.post,
+        "x_get": X.requests.get,
+        "x_post": X.requests.post,
     }
     _install_network_guard()
     try:
@@ -360,12 +439,15 @@ def _run_all():
         failed = 0
         for fn in fns:
             try:
-                fn(); print(f"  PASS {fn.__name__}")
+                fn()
+                print(f"  PASS {fn.__name__}")
             except AssertionError as e:
-                failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+                failed += 1
+                print(f"  FAIL {fn.__name__}: {e}")
             except Exception as e:
-                failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-        print(f"\n{len(fns)-failed}/{len(fns)} passed")
+                failed += 1
+                print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+        print(f"\n{len(fns) - failed}/{len(fns)} passed")
         return failed
     finally:
         S.requests.get, S.requests.post = saved["s_get"], saved["s_post"]

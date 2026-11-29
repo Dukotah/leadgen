@@ -14,11 +14,13 @@ verticals so the dashboard compares apples to apples:
 
 Nothing here touches the network or any third-party package.
 """
+
 from __future__ import annotations
 
 import re
 
 # ── normalize_score ───────────────────────────────────────────────────────────
+
 
 def normalize_score(raw: int, max_raw: int) -> int:
     """Scale `raw` points (out of `max_raw`) to an integer 0..100, clamped.
@@ -41,6 +43,7 @@ def normalize_score(raw: int, max_raw: int) -> int:
 
 
 # ── tier_from_score ───────────────────────────────────────────────────────────
+
 
 def tier_from_score(score100: int, a: int = 60, b: int = 30) -> str:
     """Bucket a 0..100 score into "A" (>= a), "B" (>= b), else "C".
@@ -128,6 +131,7 @@ def reason_tags(reasons: str) -> list[str]:
 
 # ── ScoreBuilder ──────────────────────────────────────────────────────────────
 
+
 class ScoreBuilder:
     """Accumulate scoring signals, then emit a tidy normalized result.
 
@@ -153,7 +157,7 @@ class ScoreBuilder:
         self._reasons: list[str] = []
         self._codes: list[str | None] = []
 
-    def add(self, points: int, reason: str, code: str | None = None) -> "ScoreBuilder":
+    def add(self, points: int, reason: str, code: str | None = None) -> ScoreBuilder:
         """Record `points` toward the raw total and a human-readable `reason`.
 
         `code` is an optional explicit tag; if omitted it is inferred from the
@@ -184,8 +188,8 @@ class ScoreBuilder:
         from each reason. De-duplicated, order-preserving."""
         out: list[str] = []
         seen: set[str] = set()
-        for reason, code in zip(self._reasons, self._codes):
-            tag = code or (reason_tags(reason)[:1] or [None])[0]
+        for reason, code in zip(self._reasons, self._codes, strict=False):
+            tag = code or (reason_tags(reason)[:1] or [""])[0]
             if tag and tag not in seen:
                 seen.add(tag)
                 out.append(tag)

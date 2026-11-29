@@ -2,14 +2,15 @@
 Tests for the beginner-friendly features: offline demo mode, CRM dedupe,
 friendly errors. Run:  python leadgen/tests/test_features.py
 """
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from leadgen import get_vertical, run_pipeline
+from leadgen.diagnostics import explain_empty_result, friendly_error
 from leadgen.pipeline import load_crm_names
-from leadgen.diagnostics import friendly_error, explain_empty_result
 
 
 def test_demo_mode_runs_offline_and_tiers():
@@ -19,7 +20,7 @@ def test_demo_mode_runs_offline_and_tiers():
     # every lead got scored + an opener
     assert all("tier" in r and "opener" in r for r in leads)
     # the no-website business should be the top lead
-    assert leads[0]["name"] == "Summit Plumbing Co", [l["name"] for l in leads]
+    assert leads[0]["name"] == "Summit Plumbing Co", [lead["name"] for lead in leads]
     assert "NO WEBSITE" in leads[0]["why"]
     # the Wix/HTTP cafe was audited offline and flagged DIY → Tier B
     cafe = next(r for r in leads if r["name"] == "Sunrise Cafe")
@@ -37,9 +38,10 @@ def test_crm_dedupe_removes_existing():
     names = load_crm_names(csv_text, is_text=True)
     assert names, "no names parsed"
     v = get_vertical("web_design")
-    leads = run_pipeline(v, market="(demo)", demo=True, enrich=True,
-                         exclude_names=names, log=lambda *_: None)
-    got = {l["name"] for l in leads}
+    leads = run_pipeline(
+        v, market="(demo)", demo=True, enrich=True, exclude_names=names, log=lambda *_: None
+    )
+    got = {lead["name"] for lead in leads}
     assert "Summit Plumbing Co" not in got, "CRM dedupe failed to remove Summit"
     assert "Evergreen Dental" not in got, "normalized CRM match failed"
     assert "Bella Hair Studio" in got, "wrongly removed a non-CRM lead"
@@ -71,14 +73,18 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
             import traceback
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
             traceback.print_exc()
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

@@ -41,7 +41,8 @@ Output files are written to `gui/_output/` and offered as downloads. The app
 bundles no lead data — everything is generated fresh per run.
 
 ## Network note
-The collectors call out to Overture (AWS S3), Overpass (OSM), and DuckDuckGo.
+The collectors call out to Overture (AWS S3), Overpass (OSM), and the other
+open-data endpoints listed in the README.
 Some locked-down/cloud IPs block these (you'll see `HTTP 403` or S3 errors in the
 log). If that happens, run from a normal network connection — or click
 **“Try a sample”** to see the full flow offline.

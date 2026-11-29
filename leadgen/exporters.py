@@ -5,6 +5,7 @@ summary report, and CRM-preset CSVs (HubSpot/Pipedrive/Mailchimp header maps).
 Pure functions: each takes the scored leads and writes a file, returning the
 path written. Stdlib + leadgen.export only; robust to missing dict keys.
 """
+
 from __future__ import annotations
 
 import csv
@@ -13,8 +14,8 @@ import subprocess
 
 from leadgen.export import write_csv
 
-
 # ── JSON / JSON Lines ─────────────────────────────────────────────────────────
+
 
 def write_jsonl(leads: list[dict], columns: list[tuple[str, str]], path: str) -> str:
     """One JSON object per line, projected to the column keys."""
@@ -37,6 +38,7 @@ def write_json(leads: list[dict], columns: list[tuple[str, str]], path: str) -> 
 
 
 # ── vCard ─────────────────────────────────────────────────────────────────────
+
 
 def write_vcard(leads: list[dict], path: str) -> str:
     """A .vcf with FN/TEL/EMAIL/URL/ADR per lead; empty fields are skipped."""
@@ -68,6 +70,7 @@ def write_vcard(leads: list[dict], path: str) -> str:
 
 # ── Per-tier CSV splits ───────────────────────────────────────────────────────
 
+
 def write_per_tier(leads: list[dict], columns: list[tuple[str, str]], stem: str) -> dict:
     """Write <stem>_A.csv/_B.csv/_C.csv via export.write_csv; return {tier: path}."""
     out: dict[str, str] = {}
@@ -81,6 +84,7 @@ def write_per_tier(leads: list[dict], columns: list[tuple[str, str]], stem: str)
 
 # ── Markdown summary report ───────────────────────────────────────────────────
 
+
 def _md_cell(value) -> str:
     s = "" if value is None else str(value)
     return s.replace("|", "\\|").replace("\n", " ").strip()
@@ -88,6 +92,8 @@ def _md_cell(value) -> str:
 
 def _score_key(r: dict):
     s = r.get("score")
+    if s is None:
+        return float("-inf")
     try:
         return float(s)
     except (TypeError, ValueError):
@@ -174,6 +180,7 @@ def write_crm_csv(leads: list[dict], path: str, preset: str) -> str:
 
 # ── TSV (Google-Sheets paste-friendly) ────────────────────────────────────────
 
+
 def _tsv_cell(value) -> str:
     """Stringify a value for a TSV cell: drop tabs/newlines so columns stay aligned."""
     s = "" if value is None else str(value)
@@ -198,6 +205,7 @@ def write_tsv(leads: list[dict], columns: list[tuple[str, str]], path: str) -> s
 
 # ── Master CSV with de-duplicated append ──────────────────────────────────────
 
+
 def _default_key(rec: dict):
     """Default dedupe key: (name, phone), normalized to lowercase/stripped."""
     name = (rec.get("name") or "").strip().lower()
@@ -205,8 +213,9 @@ def _default_key(rec: dict):
     return (name, phone)
 
 
-def append_to_master(leads: list[dict], columns: list[tuple[str, str]],
-                     master_path: str, key_fn=None) -> int:
+def append_to_master(
+    leads: list[dict], columns: list[tuple[str, str]], master_path: str, key_fn=None
+) -> int:
     """Append `leads` to a running master CSV, skipping rows already present.
 
     Dedupe is by `key_fn(rec)` (or name+phone by default), computed both over the
@@ -222,10 +231,10 @@ def append_to_master(leads: list[dict], columns: list[tuple[str, str]],
     seen: set = set()
     exists = os.path.exists(master_path)
     if exists:
-        with open(master_path, "r", encoding="utf-8", newline="") as f:
+        with open(master_path, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             # Map the file's header back to record keys via the column headers.
-            head_to_key = {h: k for (h, k) in columns}
+            head_to_key = dict(columns)
             for row in reader:
                 rec = {head_to_key.get(h, h): v for h, v in row.items()}
                 seen.add(key_fn(rec))
@@ -247,6 +256,7 @@ def append_to_master(leads: list[dict], columns: list[tuple[str, str]],
 
 # ── Completion hook ───────────────────────────────────────────────────────────
 
+
 def run_completion_hook(command: str, summary: dict) -> int:
     """Run a user-provided shell command on completion, piping `summary` as JSON
     on stdin. Returns the command's exit code; never raises (returns -1 on any
@@ -263,9 +273,12 @@ def run_completion_hook(command: str, summary: dict) -> int:
     except (TypeError, ValueError):
         payload = "{}"
     try:
-        proc = subprocess.run(
-            command, shell=True, input=payload,
-            text=True, encoding="utf-8",
+        proc = subprocess.run(  # nosec B602 - user-configured post-run hook, by design
+            command,
+            shell=True,
+            input=payload,
+            text=True,
+            encoding="utf-8",
         )
         return proc.returncode
     except Exception:

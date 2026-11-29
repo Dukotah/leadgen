@@ -2,26 +2,51 @@
 Shared hooks reused across verticals, so each vertical file stays about its
 *scoring*, not its plumbing.
 """
+
 from __future__ import annotations
 
-from ..audit import audit_website, audit_from_html, is_weak_url
+from ..audit import audit_from_html, audit_website, is_weak_url
 
 # Social platforms that count as "no real website of your own".
-SOCIAL_HOSTS = ("facebook.com", "fb.com", "instagram.com", "linktr.ee",
-                "linktree.com", "tiktok.com", "twitter.com", "x.com",
-                "nextdoor.com", "youtube.com")
+SOCIAL_HOSTS = (
+    "facebook.com",
+    "fb.com",
+    "instagram.com",
+    "linktr.ee",
+    "linktree.com",
+    "tiktok.com",
+    "twitter.com",
+    "x.com",
+    "nextdoor.com",
+    "youtube.com",
+)
 
 # Broad OSM coverage for "any local business" verticals. Key-only entries
 # ("shop", "craft", "office") match ANY value of that key (every shop/trade/office
 # with a name); the amenity/tourism/leisure entries add the business-y POIs that
 # don't live under those keys. Far wider reach than a short hardcoded list.
 BROAD_OSM_TAGS = [
-    "shop", "craft", "office",
-    "amenity=restaurant", "amenity=cafe", "amenity=bar", "amenity=pub",
-    "amenity=fast_food", "amenity=fuel", "amenity=pharmacy", "amenity=clinic",
-    "amenity=dentist", "amenity=doctors", "amenity=veterinary", "amenity=bank",
-    "amenity=car_wash", "amenity=car_rental", "amenity=driving_school",
-    "tourism=hotel", "tourism=guest_house", "tourism=motel",
+    "shop",
+    "craft",
+    "office",
+    "amenity=restaurant",
+    "amenity=cafe",
+    "amenity=bar",
+    "amenity=pub",
+    "amenity=fast_food",
+    "amenity=fuel",
+    "amenity=pharmacy",
+    "amenity=clinic",
+    "amenity=dentist",
+    "amenity=doctors",
+    "amenity=veterinary",
+    "amenity=bank",
+    "amenity=car_wash",
+    "amenity=car_rental",
+    "amenity=driving_school",
+    "tourism=hotel",
+    "tourism=guest_house",
+    "tourism=motel",
     "leisure=fitness_centre",
 ]
 
@@ -47,5 +72,6 @@ def audit_enrich(rec: dict, ctx: dict) -> dict:
 def is_social(url: str) -> bool:
     """True if the URL is a social-media page rather than an owned website."""
     from ..audit import hostname
+
     host = hostname(url)
     return any(host == d or host.endswith("." + d) for d in SOCIAL_HOSTS)

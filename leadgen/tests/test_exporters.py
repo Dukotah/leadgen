@@ -3,6 +3,7 @@ Pure tests for the extra output formats in leadgen.exporters.
 Each test writes into a tempfile/tempdir and asserts on the content.
 Run:  python leadgen/tests/test_exporters.py
 """
+
 import csv
 import json
 import os
@@ -12,28 +13,61 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from leadgen.exporters import (
-    write_jsonl, write_json, write_vcard, write_per_tier,
-    write_markdown_report, write_crm_csv, CRM_HEADER_PRESETS,
+    CRM_HEADER_PRESETS,
+    write_crm_csv,
+    write_json,
+    write_jsonl,
+    write_markdown_report,
+    write_per_tier,
+    write_vcard,
 )
 
 COLUMNS = [
-    ("Name", "name"), ("Tier", "tier"), ("Score", "score"),
-    ("City", "city"), ("Phone", "phone"), ("Website", "website"),
+    ("Name", "name"),
+    ("Tier", "tier"),
+    ("Score", "score"),
+    ("City", "city"),
+    ("Phone", "phone"),
+    ("Website", "website"),
     ("Why", "why"),
 ]
 
 LEADS = [
-    {"name": "Joe's Tacos", "tier": "A", "score": 92, "city": "Austin",
-     "phone": "512-555-0100", "website": "http://joes.com", "email": "joe@joes.com",
-     "address": "1 Main St, Austin", "state": "TX", "zip": "78701",
-     "why": "great fit"},
-    {"name": "Bright Smile", "tier": "B", "score": 70, "city": "Reno",
-     "phone": "", "website": "", "email": "", "address": "", "why": "maybe"},
-    {"name": "Cedar Dental", "tier": "C", "score": 40, "city": "Boulder",
-     "phone": "303-555-0199", "website": "http://cedar.com",
-     "address": "12 Oak St", "why": "low"},
-    {"name": "Acme A2", "tier": "A", "score": 88, "city": "Austin",
-     "why": "second A"},
+    {
+        "name": "Joe's Tacos",
+        "tier": "A",
+        "score": 92,
+        "city": "Austin",
+        "phone": "512-555-0100",
+        "website": "http://joes.com",
+        "email": "joe@joes.com",
+        "address": "1 Main St, Austin",
+        "state": "TX",
+        "zip": "78701",
+        "why": "great fit",
+    },
+    {
+        "name": "Bright Smile",
+        "tier": "B",
+        "score": 70,
+        "city": "Reno",
+        "phone": "",
+        "website": "",
+        "email": "",
+        "address": "",
+        "why": "maybe",
+    },
+    {
+        "name": "Cedar Dental",
+        "tier": "C",
+        "score": 40,
+        "city": "Boulder",
+        "phone": "303-555-0199",
+        "website": "http://cedar.com",
+        "address": "12 Oak St",
+        "why": "low",
+    },
+    {"name": "Acme A2", "tier": "A", "score": 88, "city": "Austin", "why": "second A"},
 ]
 
 
@@ -128,12 +162,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

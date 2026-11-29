@@ -11,23 +11,23 @@ Run:
     python gui/app.py            # then open the printed URL
     # or native window:  python gui/desktop_app.py
 """
+
 import os
-import sys
-import time
 import socket
+import sys
 import threading
+import time
 from datetime import datetime
 
-from flask import Flask, request, jsonify, send_file, render_template_string
+from flask import Flask, jsonify, render_template_string, request, send_file
 
 # Make the repo root importable so `import leadgen` works regardless of CWD.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import leadgen
-from leadgen import get_vertical, all_verticals, run_pipeline
+from leadgen import all_verticals, get_vertical, run_pipeline
+from leadgen.diagnostics import check_connectivity, explain_empty_result, friendly_error
 from leadgen.geo import MARKETS
-from leadgen.pipeline import load_crm_names
-from leadgen.diagnostics import check_connectivity, friendly_error, explain_empty_result
+from leadgen.pipeline import last_outputs, load_crm_names
 
 app = Flask(__name__)
 
@@ -57,30 +57,41 @@ def run_job(job_id: str, params: dict):
 
         override = {}
         comp = vertical.competitor_input
-        urls = [u.strip() for u in (params.get("competitor_urls") or "").splitlines()
-                if u.strip()]
+        urls = [u.strip() for u in (params.get("competitor_urls") or "").splitlines() if u.strip()]
         if comp and urls:
             override[comp["config_key"]] = urls
             log(f"Using {len(urls)} competitor page(s) for suppression.")
 
         # Existing-CRM dedupe: names pasted/uploaded so we never return a dupe.
-        exclude = load_crm_names(params.get("crm_csv", ""), is_text=True) if params.get("crm_csv") else None
+        exclude = (
+            load_crm_names(params.get("crm_csv", ""), is_text=True)
+            if params.get("crm_csv")
+            else None
+        )
         if exclude:
             log(f"Loaded {len(exclude)} company names from your CRM — will skip those.")
 
         stem = os.path.join(
             OUT_DIR,
-            f"{params['vertical']}_{_slug(market) or 'demo'}_{datetime.now():%Y%m%d_%H%M%S}")
+            f"{params['vertical']}_{_slug(market) or 'demo'}_{datetime.now():%Y%m%d_%H%M%S}",
+        )
 
         log(f"Vertical: {vertical.label}" + ("  (DEMO MODE)" if demo else ""))
         leads = run_pipeline(
-            vertical, market,
-            sources=sources, limit=limit, enrich=enrich, enrich_cap=enrich_cap,
-            out_stem=stem, config_override=override or None,
-            exclude_names=exclude, demo=demo, log=log,
+            vertical,
+            market,
+            sources=sources,
+            limit=limit,
+            enrich=enrich,
+            enrich_cap=enrich_cap,
+            out_stem=stem,
+            config_override=override or None,
+            exclude_names=exclude,
+            demo=demo,
+            log=log,
         )
 
-        files = run_pipeline.last_outputs  # (csv_path, xlsx_path) or None
+        files = last_outputs()  # (csv_path, xlsx_path) or None
         job["files"] = {
             "csv": os.path.basename(files[0]) if files else None,
             "xlsx": os.path.basename(files[1]) if files else None,
@@ -95,11 +106,17 @@ def run_job(job_id: str, params: dict):
         else:
             log(f"Done. {len(leads)} leads — download below.")
             # Remember this run for the session "recent runs" panel.
-            RECENT.insert(0, {
-                "jid": job_id, "label": vertical.label,
-                "market": market or "(sample)", "stats": job["stats"],
-                "files": job["files"], "when": datetime.now().strftime("%H:%M"),
-            })
+            RECENT.insert(
+                0,
+                {
+                    "jid": job_id,
+                    "label": vertical.label,
+                    "market": market or "(sample)",
+                    "stats": job["stats"],
+                    "files": job["files"],
+                    "when": datetime.now().strftime("%H:%M"),
+                },
+            )
             del RECENT[8:]
     except Exception as e:
         raw = f"{type(e).__name__}: {e}"
@@ -118,16 +135,25 @@ def _tier_counts(leads, total):
 
 def _slug(s):
     import re
+
     return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
 
 
 # ───────────────────────────── routes ────────────────────────────────────────
 @app.route("/")
 def index():
-    verts = [{"key": k, "label": v.label, "description": v.description,
-              "competitor_input": v.competitor_input,
-              "default_sources": ["osm"] if not v.overture_categories and v.osm_tags else ["overture"]}
-             for k, v in sorted(all_verticals().items())]
+    verts = [
+        {
+            "key": k,
+            "label": v.label,
+            "description": v.description,
+            "competitor_input": v.competitor_input,
+            "default_sources": ["osm"]
+            if not v.overture_categories and v.osm_tags
+            else ["overture"],
+        }
+        for k, v in sorted(all_verticals().items())
+    ]
     markets = sorted(MARKETS.keys())
     return render_template_string(INDEX_HTML, verticals=verts, markets=markets)
 
@@ -140,8 +166,16 @@ def start_run():
     if not params.get("demo") and not params.get("market"):
         return jsonify({"error": "market is required (or use Demo mode)"}), 400
     jid = str(int(time.time() * 1000))
-    JOBS[jid] = {"log": [], "done": False, "error": None, "notice": None,
-                 "stats": None, "leads": None, "files": None, "columns": None}
+    JOBS[jid] = {
+        "log": [],
+        "done": False,
+        "error": None,
+        "notice": None,
+        "stats": None,
+        "leads": None,
+        "files": None,
+        "columns": None,
+    }
     threading.Thread(target=run_job, args=(jid, params), daemon=True).start()
     return jsonify({"job_id": jid})
 
@@ -163,13 +197,18 @@ def progress(jid):
     job = JOBS.get(jid)
     if not job:
         return jsonify({"error": "unknown job"}), 404
-    return jsonify({
-        "log": job["log"], "done": job["done"], "error": job["error"],
-        "notice": job.get("notice"),
-        "stats": job["stats"], "files": job["files"],
-        "leads": job["leads"] if job["done"] and not job["error"] else None,
-        "columns": job["columns"],
-    })
+    return jsonify(
+        {
+            "log": job["log"],
+            "done": job["done"],
+            "error": job["error"],
+            "notice": job.get("notice"),
+            "stats": job["stats"],
+            "files": job["files"],
+            "leads": job["leads"] if job["done"] and not job["error"] else None,
+            "columns": job["columns"],
+        }
+    )
 
 
 @app.route("/download/<kind>/<jid>")
@@ -1019,7 +1058,10 @@ def main():
     print("\n" + "=" * 46)
     print(f"  Lead Engine  →  http://127.0.0.1:{port}")
     print("=" * 46 + "\n")
-    app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
+    # Bind to loopback by default (this is a single-user local tool). Containers
+    # set LEADGEN_HOST=0.0.0.0 so the published port is reachable from the host.
+    host = os.environ.get("LEADGEN_HOST", "127.0.0.1")
+    app.run(host=host, port=port, debug=False, threaded=True)
 
 
 if __name__ == "__main__":

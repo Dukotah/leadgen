@@ -7,8 +7,10 @@ render as the empty string (never a KeyError), so any record shape is safe.
 
 Tokens are just record keys: {name}, {city}, {category}, {website}, {phone},
 {email}, {address}, {state}, {zip}, {tier}, {score}, {why}, ... — anything in
-the record can be referenced.
+the record can be referenced. Add your own keys (e.g. ``{sender}``) to the record
+or via ``extra`` before rendering to sign the message.
 """
+
 from __future__ import annotations
 
 import string
@@ -21,7 +23,7 @@ DEFAULT_OPENERS: dict[str, str] = {
         "I came across your {category} business in {city} and took a quick look "
         "at {website}. I help local {category} owners get more calls from Google "
         "with a fast, modern site. Worth a 10-minute chat this week?\n\n"
-        "Best,\nDuke"
+        "Best,\n{sender}"
     ),
     "cold_call": (
         "Hi, is this {name}? I work with {category} businesses around {city} on "

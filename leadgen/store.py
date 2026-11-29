@@ -8,6 +8,7 @@ listing. A fresh connection is opened per call so concurrent callers never share
 a connection (SQLite's own file locking handles serialization), and the
 timestamp is injectable so tests don't depend on real wall-clock time.
 """
+
 from __future__ import annotations
 
 import json
@@ -76,11 +77,17 @@ class RunStore:
             cur = con.execute(
                 "INSERT INTO runs (when_ts, vertical, market, total, meta, leads) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
-                (when, meta.get("vertical"), meta.get("market"), int(total),
-                 json.dumps(meta), json.dumps(leads)),
+                (
+                    when,
+                    meta.get("vertical"),
+                    meta.get("market"),
+                    int(total),
+                    json.dumps(meta),
+                    json.dumps(leads),
+                ),
             )
             con.commit()
-            return int(cur.lastrowid)
+            return int(cur.lastrowid or 0)
         finally:
             con.close()
 
@@ -89,21 +96,26 @@ class RunStore:
         con = self._connect()
         try:
             rows = con.execute(
-                "SELECT id, when_ts, vertical, market, total "
-                "FROM runs ORDER BY id DESC"
+                "SELECT id, when_ts, vertical, market, total FROM runs ORDER BY id DESC"
             ).fetchall()
         finally:
             con.close()
-        return [{"id": r["id"], "when": r["when_ts"], "vertical": r["vertical"],
-                 "market": r["market"], "total": r["total"]} for r in rows]
+        return [
+            {
+                "id": r["id"],
+                "when": r["when_ts"],
+                "vertical": r["vertical"],
+                "market": r["market"],
+                "total": r["total"],
+            }
+            for r in rows
+        ]
 
     def get_run(self, run_id: int) -> dict | None:
         """Full run: {meta, leads}. None if the id doesn't exist."""
         con = self._connect()
         try:
-            row = con.execute(
-                "SELECT meta, leads FROM runs WHERE id = ?", (run_id,)
-            ).fetchone()
+            row = con.execute("SELECT meta, leads FROM runs WHERE id = ?", (run_id,)).fetchone()
         finally:
             con.close()
         if row is None:

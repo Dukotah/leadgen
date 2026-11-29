@@ -9,10 +9,10 @@ description = "A universal, key-free local-business lead-generation engine: coll
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "leadgen contributors" }]
+authors = [{ name = "Dukotah" }]
 keywords = ["lead-generation", "prospecting", "osm", "overture", "crm", "scraping"]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
@@ -20,6 +20,7 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Office/Business",
     "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
 ]
@@ -31,6 +32,8 @@ dependencies = [
     "requests>=2.31",
     "openpyxl>=3.1",
     "duckdb>=0.9",
+    # leadgen.toml parsing: tomllib is stdlib from 3.11; tomli backfills 3.10.
+    "tomli>=2.0; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
@@ -40,13 +43,30 @@ gui = [
     "flask>=3.0",
     "pywebview>=5.0",
 ]
+# Everything CI runs. Install with:  pip install -e ".[dev]"
+dev = [
+    "pytest>=8",
+    "coverage[toml]>=7",
+    "ruff>=0.6",
+    "mypy>=1.10",
+    "pre-commit>=3.7",
+    "flask>=3.0",
+]
 
 [project.urls]
-Homepage = "https://github.com/leadgen/leadgen"
-Repository = "https://github.com/leadgen/leadgen"
+Homepage = "https://github.com/Dukotah/leadgen"
+Repository = "https://github.com/Dukotah/leadgen"
+Issues = "https://github.com/Dukotah/leadgen/issues"
+Changelog = "https://github.com/Dukotah/leadgen/blob/main/CHANGELOG.md"
 
 [project.scripts]
 leadgen = "leadgen.__main__:main"
+
+[tool.pytest.ini_options]
+# `pytest` from the repo root runs the engine suite; the GUI end-to-end test is a
+# plain script (python gui/test_gui.py) and is excluded from collection.
+testpaths = ["leadgen/tests"]
+addopts = "-q"
 
 [tool.setuptools]
 # Standard flat layout: the leadgen/ directory IS the package. No src-layout.
@@ -67,6 +87,9 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Tests can use asserts and slightly looser style.
 "leadgen/tests/*" = ["B011"]
+# gui/*.py and gui/test_gui.py intentionally import after sys.path setup.
+"gui/*" = ["E402"]
+"leadgen/verticals/__init__.py" = ["F401"]
 
 [tool.black]
 line-length = 100

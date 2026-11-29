@@ -8,9 +8,10 @@ Boots the Flask server on a free port in a background thread, then opens the UI:
 Designed so a double-clicked .exe "just works": no console interaction, picks an
 open port, and fails with a visible message rather than silently.
 """
+
 import os
-import sys
 import socket
+import sys
 import threading
 import time
 import webbrowser
@@ -43,9 +44,11 @@ def find_free_port(start=5000):
 
 def start_flask(port):
     import logging
+
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
-    flask_module.app.run(host="127.0.0.1", port=port, debug=False,
-                         use_reloader=False, threaded=True)
+    flask_module.app.run(
+        host="127.0.0.1", port=port, debug=False, use_reloader=False, threaded=True
+    )
 
 
 def wait_for_server(port, timeout=12.0):
@@ -74,8 +77,10 @@ def main():
     # Prefer a native window; fall back to the default browser.
     try:
         import webview
-        webview.create_window("Lead Engine", url, width=1180, height=900,
-                              min_size=(860, 640), resizable=True)
+
+        webview.create_window(
+            "Lead Engine", url, width=1180, height=900, min_size=(860, 640), resizable=True
+        )
         webview.start()
     except Exception:
         webbrowser.open(url)

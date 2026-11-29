@@ -4,17 +4,24 @@ parse_address, is_closed, looks_like_chain, field_confidence,
 load_do_not_contact, filter_new.
 Run:  python leadgen/tests/test_quality2.py
 """
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from leadgen.quality import (parse_address, is_closed, looks_like_chain,
-                             field_confidence, load_do_not_contact, filter_new,
-                             dedupe_key)
-
+from leadgen.quality import (
+    dedupe_key,
+    field_confidence,
+    filter_new,
+    is_closed,
+    load_do_not_contact,
+    looks_like_chain,
+    parse_address,
+)
 
 # ── parse_address ─────────────────────────────────────────────────────────────
+
 
 def test_parse_address_full():
     p = parse_address("123 Main St, Austin, TX 78701")
@@ -48,6 +55,7 @@ def test_parse_address_does_not_treat_street_word_as_state():
 
 # ── is_closed ─────────────────────────────────────────────────────────────────
 
+
 def test_is_closed_flags_and_phrases():
     assert is_closed({"closed": True})
     assert is_closed({"date_closed": "2024-01-01"})
@@ -64,6 +72,7 @@ def test_is_closed_open_business():
 
 
 # ── looks_like_chain ──────────────────────────────────────────────────────────
+
 
 def test_looks_like_chain_brand_field_and_default_list():
     assert looks_like_chain({"name": "Whatever", "brand": "Acme"})
@@ -84,23 +93,32 @@ def test_looks_like_chain_custom_brands_and_independent():
 
 # ── field_confidence ──────────────────────────────────────────────────────────
 
+
 def test_field_confidence_verified():
-    rec = {"name": "Cedar Dental Group", "website": "https://cedar.example",
-           "phone": "+15125550100", "email": "hi@cedar.example",
-           "address": "12 Oak St, Austin, TX 78701"}
+    rec = {
+        "name": "Cedar Dental Group",
+        "website": "https://cedar.example",
+        "phone": "+15125550100",
+        "email": "hi@cedar.example",
+        "address": "12 Oak St, Austin, TX 78701",
+    }
     fc = field_confidence(rec)
-    assert fc == {"name": "verified", "website": "verified", "phone": "verified",
-                  "email": "verified", "address": "verified"}
+    assert fc == {
+        "name": "verified",
+        "website": "verified",
+        "phone": "verified",
+        "email": "verified",
+        "address": "verified",
+    }
 
 
 def test_field_confidence_missing_and_guessed():
-    rec = {"name": "x", "website": "", "phone": "call us",
-           "email": "not-an-email", "address": ""}
+    rec = {"name": "x", "website": "", "phone": "call us", "email": "not-an-email", "address": ""}
     fc = field_confidence(rec)
-    assert fc["name"] == "guessed"      # junk-ish but present
+    assert fc["name"] == "guessed"  # junk-ish but present
     assert fc["website"] == "missing"
-    assert fc["phone"] == "guessed"     # present, not normalizable
-    assert fc["email"] == "guessed"     # present, no valid shape
+    assert fc["phone"] == "guessed"  # present, not normalizable
+    assert fc["email"] == "guessed"  # present, no valid shape
     assert fc["address"] == "missing"
 
 
@@ -112,6 +130,7 @@ def test_field_confidence_robust_to_empty():
 
 # ── load_do_not_contact ───────────────────────────────────────────────────────
 
+
 def test_load_do_not_contact_from_text():
     csv_text = "Company Name,City\nJoe's Tacos LLC,Austin\nCedar Dental Group,Austin\n"
     dnc = load_do_not_contact(csv_text, is_text=True)
@@ -122,12 +141,13 @@ def test_load_do_not_contact_from_text():
 def test_load_do_not_contact_first_column_fallback_and_empty():
     csv_text = "foo,bar\nAcme Realty,x\n"
     dnc = load_do_not_contact(csv_text, is_text=True)
-    assert "acme" in dnc            # norm strips 'realty'
+    assert "acme" in dnc  # norm strips 'realty'
     assert load_do_not_contact("", is_text=True) == set()
     assert load_do_not_contact("only_header\n", is_text=True) == set()
 
 
 # ── filter_new ────────────────────────────────────────────────────────────────
+
 
 def test_filter_new_drops_seen_keys():
     records = [
@@ -140,8 +160,7 @@ def test_filter_new_drops_seen_keys():
 
 
 def test_filter_new_keeps_all_when_empty_seen_and_order():
-    records = [{"name": "A", "phone": "5125550100"},
-               {"name": "B", "phone": "5125550199"}]
+    records = [{"name": "A", "phone": "5125550100"}, {"name": "B", "phone": "5125550199"}]
     out = filter_new(records, set())
     assert [r["name"] for r in out] == ["A", "B"]
 
@@ -157,12 +176,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

@@ -2,16 +2,20 @@
 Pure tests for leadgen.templates — {token} opener rendering.
 Run:  python leadgen/tests/test_templates.py
 """
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from leadgen.templates import DEFAULT_OPENERS, render_opener, render_all
+from leadgen.templates import DEFAULT_OPENERS, render_all, render_opener
 
 REC = {
-    "name": "Joe's Tacos", "city": "Austin", "category": "restaurant",
-    "website": "http://joes.com", "phone": "512-555-0100",
+    "name": "Joe's Tacos",
+    "city": "Austin",
+    "category": "restaurant",
+    "website": "http://joes.com",
+    "phone": "512-555-0100",
 }
 
 
@@ -58,12 +62,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

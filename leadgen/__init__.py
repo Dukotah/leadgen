@@ -8,13 +8,21 @@ HOW. See README.md and verticals/ for examples.
     from leadgen import run_pipeline, get_vertical
     leads = run_pipeline(get_vertical("web_design"), market="austin_tx")
 """
-from .vertical import Vertical, register, get_vertical, all_verticals
-from .pipeline import run_pipeline
 
-# Importing the verticals package registers the built-in verticals as a side effect.
+# Order matters: the verticals import `Vertical`/`register` from this package, so
+# those names must exist before the verticals package is imported for its
+# registration side effect. Keep isort from reordering this block.
+# isort: off
+from .vertical import Vertical, all_verticals, get_vertical, register
+from .pipeline import run_pipeline
 from . import verticals as _verticals  # noqa: F401
+# isort: on
 
 __all__ = [
-    "Vertical", "register", "get_vertical", "all_verticals", "run_pipeline",
+    "Vertical",
+    "register",
+    "get_vertical",
+    "all_verticals",
+    "run_pipeline",
 ]
 __version__ = "1.0.0"

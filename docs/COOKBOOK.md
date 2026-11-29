@@ -158,12 +158,12 @@ names are removed from the results before you ever see them.
 from leadgen import get_vertical, run_pipeline
 from leadgen.pipeline import load_crm_names
 
-known = load_crm_names("my_existing_crm.csv")   # normalized company names
+known = load_crm_names("my_existing_crm.csv")  # normalized company names
 run_pipeline(
     get_vertical("web_design"),
     market="austin_tx",
     sources=("overture", "osm"),
-    exclude_names=known,         # matches are removed, not just flagged
+    exclude_names=known,  # matches are removed, not just flagged
     out_stem="austin_new_only",
 )
 ```

@@ -3,18 +3,26 @@ Pure (no-network) tests for the data-source helpers: the Overpass query builder
 (incl. the new key-only broad tags) and the Socrata row mapping.
 Run:  python leadgen/tests/test_sources.py
 """
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from leadgen.sources import (_overpass_body, _socrata_map_row, _first_field,
-                             _locality_terms, _city_state, _npi_map)
+from leadgen.sources import (
+    _city_state,
+    _first_field,
+    _locality_terms,
+    _npi_map,
+    _overpass_body,
+    _socrata_map_row,
+)
 
 BBOX = (30.10, -97.95, 30.52, -97.55)
 
 
 # ── Overpass query building ───────────────────────────────────────────────────
+
 
 def test_overpass_key_value_filter():
     body = _overpass_body(BBOX, ["amenity=restaurant"])
@@ -36,9 +44,16 @@ def test_overpass_mixed_and_empty():
 
 # ── Socrata mapping ───────────────────────────────────────────────────────────
 
+
 def test_socrata_maps_common_columns():
-    row = {"business_name": "Joe's Tacos", "business_address": "1 Main St",
-           "city": "Austin", "state": "TX", "zip_code": "78701", "phone": "5125550100"}
+    row = {
+        "business_name": "Joe's Tacos",
+        "business_address": "1 Main St",
+        "city": "Austin",
+        "state": "TX",
+        "zip_code": "78701",
+        "phone": "5125550100",
+    }
     rec = _socrata_map_row(row)
     assert rec["name"] == "Joe's Tacos"
     assert rec["city"] == "Austin" and rec["phone"] == "5125550100"
@@ -66,6 +81,7 @@ def test_locality_terms():
 
 # ── NPI registry mapping ──────────────────────────────────────────────────────
 
+
 def test_city_state_parsing():
     assert _city_state("Austin, Texas") == ("Austin", "TX")
     assert _city_state("austin_tx") == ("austin", "TX")
@@ -79,9 +95,14 @@ def test_npi_map_org_provider():
         "basic": {"organization_name": "Cedar Dental Group"},
         "addresses": [
             {"address_purpose": "MAILING", "city": "X"},
-            {"address_purpose": "LOCATION", "address_1": "12 Oak St",
-             "city": "AUSTIN", "state": "TX", "postal_code": "787011234",
-             "telephone_number": "512-555-0100"},
+            {
+                "address_purpose": "LOCATION",
+                "address_1": "12 Oak St",
+                "city": "AUSTIN",
+                "state": "TX",
+                "postal_code": "787011234",
+                "telephone_number": "512-555-0100",
+            },
         ],
         "taxonomies": [{"desc": "Dentist", "primary": True}],
     }
@@ -94,8 +115,11 @@ def test_npi_map_org_provider():
 
 
 def test_npi_map_individual_and_empty():
-    res = {"number": "9", "basic": {"first_name": "Jane", "last_name": "Doe"},
-           "addresses": [{"address_purpose": "LOCATION", "city": "Reno", "state": "NV"}]}
+    res = {
+        "number": "9",
+        "basic": {"first_name": "Jane", "last_name": "Doe"},
+        "addresses": [{"address_purpose": "LOCATION", "city": "Reno", "state": "NV"}],
+    }
     assert _npi_map(res)["name"] == "Jane Doe"
     assert _npi_map({"basic": {}}) is None
 
@@ -105,12 +129,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

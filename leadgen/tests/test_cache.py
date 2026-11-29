@@ -4,13 +4,14 @@ expiry via an injected clock, cached_get fetch-once-within-ttl behaviour, and
 graceful handling of corrupt/missing cache files.
 Run:  python leadgen/tests/test_cache.py
 """
+
 import os
 import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from leadgen.cache import DiskCache, cached_get, DEFAULT_TTL
+from leadgen.cache import DEFAULT_TTL, DiskCache, cached_get
 
 
 class _Clock:
@@ -28,6 +29,7 @@ class _Clock:
 
 # ── set / get round-trip ──────────────────────────────────────────────────────
 
+
 def test_set_get_roundtrip():
     with tempfile.TemporaryDirectory() as d:
         c = DiskCache(cache_dir=d, ttl=100, now=_Clock())
@@ -43,14 +45,15 @@ def test_get_missing_returns_none():
 
 # ── TTL expiry via injected clock ─────────────────────────────────────────────
 
+
 def test_expiry_via_clock():
     with tempfile.TemporaryDirectory() as d:
         clk = _Clock(0.0)
         c = DiskCache(cache_dir=d, ttl=10, now=clk)
         c.set("k", "v")
-        clk.advance(5)            # still fresh
+        clk.advance(5)  # still fresh
         assert c.get("k") == "v"
-        clk.advance(6)            # now 11s > ttl 10
+        clk.advance(6)  # now 11s > ttl 10
         assert c.get("k") is None
 
 
@@ -60,11 +63,12 @@ def test_per_call_ttl_override():
         c = DiskCache(cache_dir=d, ttl=DEFAULT_TTL, now=clk)
         c.set("k", "v")
         clk.advance(50)
-        assert c.get("k", ttl=100) == "v"   # within override
-        assert c.get("k", ttl=10) is None   # expired under override
+        assert c.get("k", ttl=100) == "v"  # within override
+        assert c.get("k", ttl=10) is None  # expired under override
 
 
 # ── cached_get fetch-once semantics ───────────────────────────────────────────
+
 
 def test_cached_get_fetches_once_within_ttl():
     with tempfile.TemporaryDirectory() as d:
@@ -78,11 +82,11 @@ def test_cached_get_fetches_once_within_ttl():
 
         assert c.cached_get("http://x.test/p", fetch) == "body-http://x.test/p"
         assert c.cached_get("http://x.test/p", fetch) == "body-http://x.test/p"
-        assert calls["n"] == 1                       # second call served from cache
+        assert calls["n"] == 1  # second call served from cache
 
-        clk.advance(101)                             # expire it
+        clk.advance(101)  # expire it
         assert c.cached_get("http://x.test/p", fetch) == "body-http://x.test/p"
-        assert calls["n"] == 2                        # re-fetched after expiry
+        assert calls["n"] == 2  # re-fetched after expiry
 
 
 def test_cached_get_does_not_cache_none():
@@ -96,7 +100,7 @@ def test_cached_get_does_not_cache_none():
 
         assert c.cached_get("http://x.test/q", fetch) is None
         assert c.cached_get("http://x.test/q", fetch) is None
-        assert calls["n"] == 2          # None results are not cached, so we retry
+        assert calls["n"] == 2  # None results are not cached, so we retry
 
 
 def test_module_cached_get_with_clock():
@@ -116,13 +120,14 @@ def test_module_cached_get_with_clock():
 
 # ── corrupt / missing handled gracefully ──────────────────────────────────────
 
+
 def test_corrupt_file_returns_none():
     with tempfile.TemporaryDirectory() as d:
         c = DiskCache(cache_dir=d, ttl=100, now=_Clock())
         c.set("k", "v")
         with open(c.path_for("k"), "w", encoding="utf-8") as f:
             f.write("{not valid json")
-        assert c.get("k") is None       # corrupt entry -> miss, no exception
+        assert c.get("k") is None  # corrupt entry -> miss, no exception
 
 
 def test_clear_removes_entries():
@@ -141,7 +146,7 @@ def test_set_on_unwritable_dir_does_not_raise():
         with open(blocker, "w", encoding="utf-8") as f:
             f.write("x")
         c = DiskCache(cache_dir=os.path.join(blocker, "sub"), ttl=100, now=_Clock())
-        c.set("k", "v")                 # must not raise
+        c.set("k", "v")  # must not raise
         assert c.get("k") is None
 
 
@@ -150,12 +155,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

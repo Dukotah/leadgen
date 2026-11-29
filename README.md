@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://github.com/Dukotah/leadgen/releases/latest"><img src="https://img.shields.io/github/v/release/Dukotah/leadgen?color=28a745&label=download%20app&style=flat-square" alt="Download"></a>
   <a href="https://github.com/Dukotah/leadgen/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dukotah/leadgen/ci.yml?branch=main&label=tests&style=flat-square" alt="Tests"></a>
+  <a href="https://github.com/Dukotah/leadgen/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dukotah/leadgen/codeql.yml?branch=main&label=CodeQL&style=flat-square" alt="CodeQL"></a>
   <img src="https://img.shields.io/badge/API%20keys-none-28a745?style=flat-square" alt="No API keys">
   <img src="https://img.shields.io/badge/python-3.10%2B-1f4e78?style=flat-square" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/license-MIT-1f4e78?style=flat-square" alt="MIT License">
@@ -48,14 +49,32 @@ There's a **“Try a sample”** button that works with no internet so you can s
 exactly what you'll get first. (Unsigned binaries trip Windows SmartScreen / macOS
 Gatekeeper once — "Run anyway" / right-click → Open. See [`gui/BUILD_EXE.md`](gui/BUILD_EXE.md).)
 
+<details>
+<summary><b>Verify a download</b> (recommended before running any binary)</summary>
+
+Every release ships a `SHA256SUMS.txt` and a GitHub build-provenance attestation,
+so you can confirm the file you downloaded is the one CI built from this repo:
+
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing        # macOS: shasum -a 256 -c …
+gh attestation verify LeadEngine-linux --repo Dukotah/leadgen
+```
+</details>
+
 The rest of this README is for people who want to script it or extend it.
 
 ---
 
 ## Quick start
 
+Requires Python 3.10+. Install straight from GitHub (the `leadgen` name on PyPI
+belongs to an unrelated project, so there is no `pip install leadgen`):
+
 ```bash
-pip install -r requirements.txt
+pipx install "git+https://github.com/Dukotah/leadgen"     # CLI on your PATH, or:
+pip install "git+https://github.com/Dukotah/leadgen"      # into the current env
+# from a clone, for development:
+pip install -e ".[dev,gui]"
 
 python -m leadgen --list                      # show available verticals
 python -m leadgen --vertical web_design --market austin_tx --out austin_web
@@ -151,20 +170,31 @@ A vertical is a plain dataclass — no subclassing. Drop one file in
 ```python
 from leadgen import register, Vertical
 
+
 def _score(rec):
     score, why = 0, []
     if not rec.get("website"):
-        score += 60; why.append("NO WEBSITE")
+        score += 60
+        why.append("NO WEBSITE")
     return score, ("A" if score >= 40 else "C"), "; ".join(why)
 
-register(Vertical(
-    key="my_vertical",
-    label="What I'm prospecting for",
-    osm_tags=["shop=bakery", "amenity=cafe"],
-    score_fn=_score,
-    columns=[("Tier", "tier"), ("Score", "score"), ("Business", "name"),
-             ("Phone", "phone"), ("Website", "website"), ("Why", "why")],
-))
+
+register(
+    Vertical(
+        key="my_vertical",
+        label="What I'm prospecting for",
+        osm_tags=["shop=bakery", "amenity=cafe"],
+        score_fn=_score,
+        columns=[
+            ("Tier", "tier"),
+            ("Score", "score"),
+            ("Business", "name"),
+            ("Phone", "phone"),
+            ("Website", "website"),
+            ("Why", "why"),
+        ],
+    )
+)
 ```
 
 Optional hooks: `enrich_fn` (visit each site for more signal), `opener_fn` (draft
@@ -176,17 +206,17 @@ reference implementation.
 
 ---
 
-## Tests
+## Tests & quality gates
 
-Pure-logic and offline end-to-end tests, no network required:
+Everything is offline — no network required. CI runs the same commands on
+Python 3.10–3.13 across Linux, macOS and Windows, plus CodeQL:
 
 ```bash
-python leadgen/tests/test_engine.py
-python leadgen/tests/test_features.py
-python leadgen/tests/test_heuristics.py
-python gui/test_gui.py          # skips cleanly if Flask isn't installed
-# or, with pytest:
-pytest leadgen/tests -q
+pip install -e ".[dev,gui]"
+pytest                          # engine suite (228 tests, <1s)
+python gui/test_gui.py          # GUI end-to-end; skips cleanly if Flask isn't installed
+ruff check . && ruff format --check .
+mypy leadgen
 ```
 
 ---

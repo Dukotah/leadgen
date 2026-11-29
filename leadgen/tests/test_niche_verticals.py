@@ -6,26 +6,32 @@ Each follows the web_design "needs a website" contract:
 
 Run:  python leadgen/tests/test_niche_verticals.py
 """
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 # Import each module directly to trigger its register(Vertical(...)) side effect.
-from leadgen.verticals import auto_services        # noqa: F401
-from leadgen.verticals import fitness_wellness     # noqa: F401
-from leadgen.verticals import pet_services         # noqa: F401
-from leadgen.verticals import beauty               # noqa: F401
-from leadgen.verticals import professional_services  # noqa: F401
-
 from leadgen import get_vertical
+from leadgen.verticals import (
+    auto_services,  # noqa: F401
+    beauty,  # noqa: F401
+    fitness_wellness,  # noqa: F401
+    pet_services,  # noqa: F401
+    professional_services,  # noqa: F401
+)
 
-KEYS = ["auto_services", "fitness_wellness", "pet_services", "beauty",
-        "professional_services"]
+KEYS = ["auto_services", "fitness_wellness", "pet_services", "beauty", "professional_services"]
 
 # A clean, reachable real site that should score as low-priority (Tier C).
-_GOOD_AUDIT = {"reachable": True, "https": True, "mobile_viewport": True,
-               "load_ms": 800, "builder": "WordPress"}
+_GOOD_AUDIT = {
+    "reachable": True,
+    "https": True,
+    "mobile_viewport": True,
+    "load_ms": 800,
+    "builder": "WordPress",
+}
 
 
 def _check_no_site_is_tier_a(key: str) -> None:
@@ -84,6 +90,7 @@ def test_professional_services_real_site_is_tier_c():
 
 def test_all_five_registered():
     import leadgen
+
     keys = set(leadgen.all_verticals())
     assert set(KEYS) <= keys, keys
 
@@ -93,12 +100,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

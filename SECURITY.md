@@ -6,8 +6,7 @@ Please report security issues **privately** — do not open a public issue for
 anything that could put users at risk.
 
 - Use GitHub's **[Report a vulnerability](../../security/advisories/new)** form
-  (Security → Advisories) to open a private advisory, **or**
-- Email the maintainers at **security@example.com** *(replace with your contact)*.
+  (Security → Advisories). It opens a private advisory only the maintainer can see.
 
 Include enough to reproduce: affected version/commit, steps, and the impact you
 observed. We'll acknowledge your report, investigate, and keep you posted on a fix.
@@ -15,9 +14,9 @@ Please give us reasonable time to ship a fix before any public disclosure.
 
 ## Supported versions
 
-leadgen is pre-1.x in spirit and ships from the latest release. Security fixes
-land on the **latest released version** and `main`; older tags are not
-back-patched.
+Security fixes land on `main` and ship in the next release; older tags are not
+back-patched. Release binaries carry SHA-256 checksums and a GitHub build
+provenance attestation (see the README's *Verify a download* section).
 
 | Version | Supported |
 |---|---|
@@ -31,7 +30,8 @@ connections, and stores no credentials — it is **key-free** by design. Its onl
 network activity is **outbound requests** to open public data sources (Overture,
 OpenStreetMap/Overpass, Socrata, NPI, ArcGIS, the Foursquare open mirror) and a
 single polite fetch of each prospect's own homepage during the website audit
-(identify yourself via the `LEADGEN_UA` environment variable).
+(identify yourself via the `LEADGEN_UA` environment variable). It does not query
+search engines.
 
 The optional GUI/desktop app serves a local web UI bound to localhost for your own
 use; don't expose it to untrusted networks.

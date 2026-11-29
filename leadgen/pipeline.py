@@ -2,17 +2,23 @@
 The pipeline: collect → dedupe → enrich → suppress → score → export.
 Vertical-agnostic; all use-case specifics come from the Vertical object.
 """
+
 from __future__ import annotations
 
 import re
-import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from .geo import resolve_market
-from .sources import (overture_collect, osm_collect, socrata_collect,
-                      npi_collect, foursquare_collect, arcgis_collect)
-from .suppression import norm, build_suppression_set
 from .export import write_outputs
+from .geo import resolve_market
+from .sources import (
+    arcgis_collect,
+    foursquare_collect,
+    npi_collect,
+    osm_collect,
+    overture_collect,
+    socrata_collect,
+)
+from .suppression import norm
 from .vertical import Vertical
 
 
@@ -25,8 +31,11 @@ def load_crm_names(path_or_text: str, *, is_text: bool = False) -> set[str]:
     """
     import csv
     import io
+    from typing import TextIO
+
     if not path_or_text:
         return set()
+    f: TextIO
     if is_text:
         f = io.StringIO(path_or_text)
     else:
@@ -40,8 +49,16 @@ def load_crm_names(path_or_text: str, *, is_text: bool = False) -> set[str]:
     if not rows:
         return set()
     header = [h.strip().lower() for h in rows[0]]
-    name_keys = ("company name", "company", "business", "business name", "brokerage",
-                 "name", "account name", "organization")
+    name_keys = (
+        "company name",
+        "company",
+        "business",
+        "business name",
+        "brokerage",
+        "name",
+        "account name",
+        "organization",
+    )
     col = next((i for i, h in enumerate(header) if h in name_keys), 0)
     out: set[str] = set()
     for row in rows[1:]:
@@ -71,12 +88,26 @@ def _dedupe(leads: list[dict]) -> list[dict]:
     return list(seen.values())
 
 
-def run_pipeline(vertical: Vertical, market: str, *,
-                 sources=("overture",), limit: int | None = None,
-                 enrich: bool = True, enrich_cap: int | None = 150,
-                 out_stem: str | None = None, config_override: dict | None = None,
-                 exclude_names: set | None = None, demo: bool = False,
-                 log=print) -> list[dict]:
+def last_outputs() -> tuple[str, str] | None:
+    """(csv_path, xlsx_path) written by the most recent run_pipeline() call in
+    this process, or None if that run wrote nothing."""
+    return getattr(run_pipeline, "last_outputs", None)
+
+
+def run_pipeline(
+    vertical: Vertical,
+    market: str,
+    *,
+    sources=("overture",),
+    limit: int | None = None,
+    enrich: bool = True,
+    enrich_cap: int | None = 150,
+    out_stem: str | None = None,
+    config_override: dict | None = None,
+    exclude_names: set | None = None,
+    demo: bool = False,
+    log=print,
+) -> list[dict]:
     """Run the full pipeline for one vertical in one market.
 
     sources: any of ("overture", "osm").
@@ -92,7 +123,7 @@ def run_pipeline(vertical: Vertical, market: str, *,
     Returns the scored, sorted list of lead dicts. Output file paths, when written,
     are attached as run_pipeline.last_outputs = (csv_path, xlsx_path).
     """
-    run_pipeline.last_outputs = None
+    run_pipeline.last_outputs = None  # type: ignore[attr-defined]
     # Per-run config: copy so concurrent runs / the registry stay clean.
     cfg = dict(vertical.config)
     if config_override:
@@ -102,11 +133,12 @@ def run_pipeline(vertical: Vertical, market: str, *,
     leads: list[dict] = []
     if demo:
         from .demo import demo_records
+
         leads = demo_records()
         log(f"DEMO MODE — using {len(leads)} bundled sample businesses (no network).")
     else:
         bbox, label = resolve_market(market)
-        log(f"Market: {label}  bbox={tuple(round(x,3) for x in bbox)}")
+        log(f"Market: {label}  bbox={tuple(round(x, 3) for x in bbox)}")
         if "overture" in sources:
             try:
                 leads += overture_collect(bbox, vertical.overture_categories, limit, log)
@@ -119,32 +151,39 @@ def run_pipeline(vertical: Vertical, market: str, *,
                 log(f"  OSM failed: {e}")
         if "socrata" in sources:
             try:
-                leads += socrata_collect(label, limit=limit, log=log,
-                                         datasets=cfg.get("socrata_datasets"))
+                leads += socrata_collect(
+                    label, limit=limit, log=log, datasets=cfg.get("socrata_datasets")
+                )
             except Exception as e:
                 log(f"  Socrata failed: {e}")
         if "npi" in sources:
             try:
-                leads += npi_collect(label, limit=limit, log=log,
-                                     taxonomies=cfg.get("npi_taxonomies"))
+                leads += npi_collect(
+                    label, limit=limit, log=log, taxonomies=cfg.get("npi_taxonomies")
+                )
             except Exception as e:
                 log(f"  NPI failed: {e}")
         if "foursquare" in sources:
             try:
-                leads += foursquare_collect(bbox, vertical.overture_categories,
-                                            limit, log)
+                leads += foursquare_collect(bbox, vertical.overture_categories, limit, log)
             except Exception as e:
                 log(f"  Foursquare failed: {e}")
         if "arcgis" in sources:
             try:
-                leads += arcgis_collect(label, limit=limit, log=log,
-                                        layers=cfg.get("arcgis_layers"))
+                leads += arcgis_collect(
+                    label, limit=limit, log=log, layers=cfg.get("arcgis_layers")
+                )
             except Exception as e:
                 log(f"  ArcGIS failed: {e}")
         # Extra no-key sources (lazy import so they're fully optional).
         if {"wikidata", "ckan", "localfile", "url_csv"} & set(sources):
-            from .extra_sources import (wikidata_collect, ckan_collect,
-                                        localfile_collect, url_csv_collect)
+            from .extra_sources import (
+                ckan_collect,
+                localfile_collect,
+                url_csv_collect,
+                wikidata_collect,
+            )
+
             if "wikidata" in sources:
                 try:
                     leads += wikidata_collect(bbox, limit=limit, log=log)
@@ -167,7 +206,8 @@ def run_pipeline(vertical: Vertical, market: str, *,
                     log(f"  URL CSV failed: {e}")
     # Drop permanently-closed businesses, then normalize phones (helps dialing +
     # cross-source dedupe identity).
-    from .quality import cross_source_dedupe, normalize_phone, is_closed
+    from .quality import cross_source_dedupe, is_closed, normalize_phone
+
     before = len(leads)
     leads = [r for r in leads if not is_closed(r)]
     if before - len(leads):
@@ -202,6 +242,7 @@ def run_pipeline(vertical: Vertical, market: str, *,
     if enrich and vertical.enrich_fn and demo:
         # Offline enrichment: feed bundled fixture HTML through the same hooks.
         from .demo import demo_html_for
+
         ctx = {"config": cfg, "demo_html": demo_html_for}
         log(f"Enriching {len(leads)} sample businesses from bundled pages…")
         for r in leads:
@@ -246,8 +287,11 @@ def run_pipeline(vertical: Vertical, market: str, *,
     if out_stem:
         # Slugify only the filename; keep any directory the caller supplied intact.
         import os
+
         d, base = os.path.split(out_stem)
         stem = os.path.join(d, re.sub(r"[^a-z0-9]+", "_", base.lower()).strip("_"))
-        run_pipeline.last_outputs = write_outputs(leads, vertical.columns, stem, log)
+        run_pipeline.last_outputs = write_outputs(  # type: ignore[attr-defined]
+            leads, vertical.columns, stem, log
+        )
 
     return leads

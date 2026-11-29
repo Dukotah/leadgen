@@ -11,11 +11,12 @@ this buyer (there's no real site to secure) and score low. An already-https site
 is already fixed, so it scores low too. Uses audit_enrich for the reachable/https
 signals (demo-aware, same as web_design).
 """
+
 from __future__ import annotations
 
-from .. import register, Vertical
+from .. import Vertical, register
 from ..audit import is_weak_url
-from ._common import audit_enrich, BROAD_OSM_TAGS
+from ._common import BROAD_OSM_TAGS, audit_enrich
 
 
 def _score(rec: dict) -> tuple[int, str, str]:
@@ -43,28 +44,42 @@ def _opener(rec: dict) -> str:
         return "No real site to secure — not an SSL pitch."
     audit = rec.get("audit") or {}
     if not audit.get("https"):
-        return ("Their site is http:// only — Chrome shows visitors 'Not secure'. "
-                "Pitch a quick SSL install.")
+        return (
+            "Their site is http:// only — Chrome shows visitors 'Not secure'. "
+            "Pitch a quick SSL install."
+        )
     return "Already on HTTPS — nothing to sell here."
 
 
 COLUMNS = [
-    ("Tier", "tier"), ("Score", "score"), ("Business", "name"),
-    ("Category", "category"), ("City", "city"), ("Phone", "phone"),
-    ("Website", "website"), ("Why a lead", "why"), ("Pitch", "opener"),
-    ("Address", "address"), ("Source", "source"), ("Source URL", "source_url"),
+    ("Tier", "tier"),
+    ("Score", "score"),
+    ("Business", "name"),
+    ("Category", "category"),
+    ("City", "city"),
+    ("Phone", "phone"),
+    ("Website", "website"),
+    ("Why a lead", "why"),
+    ("Pitch", "opener"),
+    ("Address", "address"),
+    ("Source", "source"),
+    ("Source URL", "source_url"),
 ]
 
-register(Vertical(
-    key="no_ssl",
-    label="Businesses on http:// only (need SSL)",
-    description=("Finds businesses whose real site is served over plain http:// "
-                 "with no HTTPS — flagged 'Not secure' by Chrome. Easy SSL pitch."),
-    overture_categories=[],
-    osm_tags=BROAD_OSM_TAGS,
-    keep_chains=False,
-    score_fn=_score,
-    enrich_fn=audit_enrich,
-    opener_fn=_opener,
-    columns=COLUMNS,
-))
+register(
+    Vertical(
+        key="no_ssl",
+        label="Businesses on http:// only (need SSL)",
+        description=(
+            "Finds businesses whose real site is served over plain http:// "
+            "with no HTTPS — flagged 'Not secure' by Chrome. Easy SSL pitch."
+        ),
+        overture_categories=[],
+        osm_tags=BROAD_OSM_TAGS,
+        keep_chains=False,
+        score_fn=_score,
+        enrich_fn=audit_enrich,
+        opener_fn=_opener,
+        columns=COLUMNS,
+    )
+)

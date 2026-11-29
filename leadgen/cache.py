@@ -6,6 +6,7 @@ real fetch.
 
 The clock is injectable (`now` callable) so tests advance time without sleeping.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -13,7 +14,7 @@ import json
 import os
 import tempfile
 import time
-from typing import Callable, Optional
+from collections.abc import Callable
 
 # Default time-to-live for a cached entry: 24 hours.
 DEFAULT_TTL = 24 * 60 * 60
@@ -35,9 +36,12 @@ class DiskCache:
     missing/corrupt/expired file return None; all I/O errors are swallowed.
     """
 
-    def __init__(self, cache_dir: Optional[str] = None,
-                 ttl: float = DEFAULT_TTL,
-                 now: Callable[[], float] = time.time):
+    def __init__(
+        self,
+        cache_dir: str | None = None,
+        ttl: float = DEFAULT_TTL,
+        now: Callable[[], float] = time.time,
+    ):
         self.cache_dir = cache_dir or default_dir()
         self.ttl = ttl
         self.now = now
@@ -59,11 +63,11 @@ class DiskCache:
             return False
 
     # ── core ─────────────────────────────────────────────────────────────────
-    def get(self, key: str, ttl: Optional[float] = None) -> Optional[str]:
+    def get(self, key: str, ttl: float | None = None) -> str | None:
         """Return the cached value for `key`, or None if missing/expired/corrupt."""
         ttl = self.ttl if ttl is None else ttl
         try:
-            with open(self.path_for(key), "r", encoding="utf-8") as f:
+            with open(self.path_for(key), encoding="utf-8") as f:
                 entry = json.load(f)
             ts = float(entry["ts"])
             value = entry["value"]
@@ -96,8 +100,9 @@ class DiskCache:
         except Exception:
             return
 
-    def cached_get(self, url: str, fetch_fn: Callable[[str], Optional[str]],
-                   ttl: Optional[float] = None) -> Optional[str]:
+    def cached_get(
+        self, url: str, fetch_fn: Callable[[str], str | None], ttl: float | None = None
+    ) -> str | None:
         """Return cached text for `url`, else call `fetch_fn(url)`, cache, return it.
 
         Only non-None fetch results are cached. The clock used for freshness is
@@ -129,10 +134,14 @@ class DiskCache:
 
 # ── module-level convenience (mirrors DiskCache methods) ──────────────────────
 
-def cached_get(url: str, fetch_fn: Callable[[str], Optional[str]],
-               ttl: float = DEFAULT_TTL,
-               clock: Callable[[], float] = time.time,
-               cache_dir: Optional[str] = None) -> Optional[str]:
+
+def cached_get(
+    url: str,
+    fetch_fn: Callable[[str], str | None],
+    ttl: float = DEFAULT_TTL,
+    clock: Callable[[], float] = time.time,
+    cache_dir: str | None = None,
+) -> str | None:
     """One-shot convenience wrapper around DiskCache.cached_get."""
     cache = DiskCache(cache_dir=cache_dir, ttl=ttl, now=clock)
     return cache.cached_get(url, fetch_fn, ttl=ttl)

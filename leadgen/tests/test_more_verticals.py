@@ -10,42 +10,50 @@ run with no network.
 
 Run:  python leadgen/tests/test_more_verticals.py
 """
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from leadgen import get_vertical
+import leadgen.verticals.booking_gap  # noqa: F401
+
 # Direct imports trigger each module's register(...) call.
-import leadgen.verticals.ecommerce_ready        # noqa: F401
-import leadgen.verticals.booking_gap            # noqa: F401
-import leadgen.verticals.outdated_site          # noqa: F401
-import leadgen.verticals.social_media_mgmt      # noqa: F401
-import leadgen.verticals.new_business           # noqa: F401
-import leadgen.verticals.restaurant_menu_gap    # noqa: F401
+import leadgen.verticals.ecommerce_ready  # noqa: F401
+import leadgen.verticals.new_business  # noqa: F401
+import leadgen.verticals.outdated_site  # noqa: F401
+import leadgen.verticals.restaurant_menu_gap  # noqa: F401
+import leadgen.verticals.social_media_mgmt  # noqa: F401
+from leadgen import get_vertical
 
 
 def _audit(html: str) -> dict:
     """A live-looking audit dict (reachable/https/mobile) with the given HTML, so
     the signals-based branches run offline."""
-    return {"reachable": True, "https": True, "mobile_viewport": True,
-            "builder": "", "html": html}
+    return {"reachable": True, "https": True, "mobile_viewport": True, "builder": "", "html": html}
 
 
 # ── ecommerce_ready ───────────────────────────────────────────────────────────
 
+
 def test_ecommerce_real_site_no_store_is_A():
     v = get_vertical("ecommerce_ready")
-    rec = {"name": "Shop", "website": "https://shop.example",
-           "audit": _audit("<html><body>Welcome to our boutique</body></html>")}
+    rec = {
+        "name": "Shop",
+        "website": "https://shop.example",
+        "audit": _audit("<html><body>Welcome to our boutique</body></html>"),
+    }
     _, tier, why = v.score(rec)
     assert tier == "A" and "no online store" in why, (tier, why)
 
 
 def test_ecommerce_has_store_is_C():
     v = get_vertical("ecommerce_ready")
-    rec = {"name": "Shop", "website": "https://shop.example",
-           "audit": _audit("<html>cdn.shopify.com add to cart</html>")}
+    rec = {
+        "name": "Shop",
+        "website": "https://shop.example",
+        "audit": _audit("<html>cdn.shopify.com add to cart</html>"),
+    }
     _, tier, why = v.score(rec)
     assert tier == "C" and "already sells online" in why, (tier, why)
 
@@ -58,18 +66,25 @@ def test_ecommerce_no_site_is_B():
 
 # ── booking_gap ───────────────────────────────────────────────────────────────
 
+
 def test_booking_real_site_no_booking_is_A():
     v = get_vertical("booking_gap")
-    rec = {"name": "Salon", "website": "https://salon.example",
-           "audit": _audit("<html><body>Call us for an appointment</body></html>")}
+    rec = {
+        "name": "Salon",
+        "website": "https://salon.example",
+        "audit": _audit("<html><body>Call us for an appointment</body></html>"),
+    }
     _, tier, why = v.score(rec)
     assert tier == "A" and "no online scheduling" in why, (tier, why)
 
 
 def test_booking_has_booking_is_C():
     v = get_vertical("booking_gap")
-    rec = {"name": "Salon", "website": "https://salon.example",
-           "audit": _audit("<html>book now via calendly.com/salon</html>")}
+    rec = {
+        "name": "Salon",
+        "website": "https://salon.example",
+        "audit": _audit("<html>book now via calendly.com/salon</html>"),
+    }
     _, tier, why = v.score(rec)
     assert tier == "C" and "already books online" in why, (tier, why)
 
@@ -82,18 +97,25 @@ def test_booking_no_site_is_B():
 
 # ── outdated_site ─────────────────────────────────────────────────────────────
 
+
 def test_outdated_stale_year_is_A():
     v = get_vertical("outdated_site")
-    rec = {"name": "Biz", "website": "https://biz.example",
-           "audit": _audit("<footer>&copy; 2019 Biz LLC</footer>")}
+    rec = {
+        "name": "Biz",
+        "website": "https://biz.example",
+        "audit": _audit("<footer>&copy; 2019 Biz LLC</footer>"),
+    }
     _, tier, why = v.score(rec)
     assert tier == "A" and "stale since 2019" in why, (tier, why)
 
 
 def test_outdated_recent_year_is_C():
     v = get_vertical("outdated_site")
-    rec = {"name": "Biz", "website": "https://biz.example",
-           "audit": _audit("<footer>&copy; 2026 Biz LLC</footer>")}
+    rec = {
+        "name": "Biz",
+        "website": "https://biz.example",
+        "audit": _audit("<footer>&copy; 2026 Biz LLC</footer>"),
+    }
     _, tier, why = v.score(rec)
     assert tier == "C" and "recent copyright (2026)" in why, (tier, why)
 
@@ -105,6 +127,7 @@ def test_outdated_no_site_is_B():
 
 
 # ── social_media_mgmt ─────────────────────────────────────────────────────────
+
 
 def test_smm_social_is_A():
     v = get_vertical("social_media_mgmt")
@@ -126,6 +149,7 @@ def test_smm_real_site_is_C():
 
 # ── new_business ──────────────────────────────────────────────────────────────
 
+
 def test_new_business_license_no_site_is_A():
     v = get_vertical("new_business")
     _, tier, why = v.score({"name": "X", "website": "", "source": "socrata"})
@@ -146,18 +170,25 @@ def test_new_business_has_site_is_C():
 
 # ── restaurant_menu_gap ───────────────────────────────────────────────────────
 
+
 def test_restaurant_no_menu_is_A():
     v = get_vertical("restaurant_menu_gap")
-    rec = {"name": "Diner", "website": "https://diner.example",
-           "audit": _audit("<html><body>Open daily, family owned since 1990</body></html>")}
+    rec = {
+        "name": "Diner",
+        "website": "https://diner.example",
+        "audit": _audit("<html><body>Open daily, family owned since 1990</body></html>"),
+    }
     _, tier, why = v.score(rec)
     assert tier == "A" and "no online menu/ordering" in why, (tier, why)
 
 
 def test_restaurant_has_menu_is_C():
     v = get_vertical("restaurant_menu_gap")
-    rec = {"name": "Diner", "website": "https://diner.example",
-           "audit": _audit("<html><a href='/menu'>Our Menu</a> order on doordash</html>")}
+    rec = {
+        "name": "Diner",
+        "website": "https://diner.example",
+        "audit": _audit("<html><a href='/menu'>Our Menu</a> order on doordash</html>"),
+    }
     _, tier, why = v.score(rec)
     assert tier == "C" and "menu/online ordering present" in why, (tier, why)
 
@@ -173,12 +204,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 

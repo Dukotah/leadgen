@@ -20,7 +20,8 @@ dist
 build
 
 # Generated lead data and GUI output — never bundle scraped data
-gui/_output
+gui/_output/*
+!gui/_output/.gitkeep
 *.csv
 *.xlsx
 
@@ -28,3 +29,8 @@ gui/_output
 .vscode
 .idea
 *.log
+.github
+*.sqlite
+docs
+scripts
+mkdocs.yml

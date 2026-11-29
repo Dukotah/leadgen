@@ -5,6 +5,7 @@ Run:  python gui/desktop_app.py
 Falls back to a clear message if pywebview/native rendering isn't available;
 in that case just run `python gui/app.py` and open the printed URL in a browser.
 """
+
 import socket
 import threading
 import time
@@ -25,9 +26,11 @@ def find_free_port(start=5000):
 
 def start_flask(port):
     import logging
+
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
-    flask_module.app.run(host="127.0.0.1", port=port, debug=False,
-                         use_reloader=False, threaded=True)
+    flask_module.app.run(
+        host="127.0.0.1", port=port, debug=False, use_reloader=False, threaded=True
+    )
 
 
 def wait_for_server(port, timeout=8.0):
@@ -50,13 +53,21 @@ def main():
     try:
         import webview
     except ImportError:
-        print(f"pywebview not installed — open http://127.0.0.1:{port} in your browser,"
-              f"\nor: pip install pywebview")
+        print(
+            f"pywebview not installed — open http://127.0.0.1:{port} in your browser,"
+            f"\nor: pip install pywebview"
+        )
         # keep the Flask thread alive so the browser URL works
         while True:
             time.sleep(1)
-    webview.create_window("Lead Engine", f"http://127.0.0.1:{port}",
-                          width=1140, height=860, min_size=(840, 620), resizable=True)
+    webview.create_window(
+        "Lead Engine",
+        f"http://127.0.0.1:{port}",
+        width=1140,
+        height=860,
+        min_size=(840, 620),
+        resizable=True,
+    )
     webview.start()
 
 

@@ -9,6 +9,7 @@ the named clients, then the pipeline sinks any lead whose normalized name matche
 
 build_suppression_set(seeds) -> {normalized_name: "competitor_label", ...}
 """
+
 from __future__ import annotations
 
 import re
@@ -22,8 +23,12 @@ def norm(name: str) -> str:
     noise ('LLC', 'Inc', 'Realty', 'Group') that differs between a testimonial and
     a listing for the same firm."""
     n = re.sub(r"[^a-z0-9 ]+", " ", (name or "").lower())
-    n = re.sub(r"\b(llc|inc|incorporated|co|company|group|team|realty|realtors|"
-               r"real estate|properties|brokerage|the)\b", " ", n)
+    n = re.sub(
+        r"\b(llc|inc|incorporated|co|company|group|team|realty|realtors|"
+        r"real estate|properties|brokerage|the)\b",
+        " ",
+        n,
+    )
     return re.sub(r"\s+", "", n)
 
 
@@ -34,12 +39,25 @@ _NAME_PATTERNS = [
     # logo/image alt text:  alt="Acme Realty"
     re.compile(r'alt="([A-Z][\w.&\'\- ]{2,50})"'),
     # explicit attribution:  <cite>Acme Realty</cite>, class="client-name">Acme...
-    re.compile(r'(?:<cite[^>]*>|client[-_ ]?name[^>]*>)\s*([A-Z][\w.&\'\- ]{2,50})'),
+    re.compile(r"(?:<cite[^>]*>|client[-_ ]?name[^>]*>)\s*([A-Z][\w.&\'\- ]{2,50})"),
 ]
 
 # Words that, if they dominate an extracted phrase, mean it's not a client name.
-_JUNK = ("testimonial", "review", "client", "logo", "icon", "image", "photo",
-         "read more", "learn more", "see all", "google", "facebook", "verified")
+_JUNK = (
+    "testimonial",
+    "review",
+    "client",
+    "logo",
+    "icon",
+    "image",
+    "photo",
+    "read more",
+    "learn more",
+    "see all",
+    "google",
+    "facebook",
+    "verified",
+)
 
 
 def _candidates_from_html(html: str) -> set[str]:

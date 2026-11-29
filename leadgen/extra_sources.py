@@ -16,6 +16,7 @@ Collectors:
   - wikidata_collect():   Wikidata SPARQL items with coords + official website.
   - ckan_collect():       best-effort data.gov CKAN business-license datasets.
 """
+
 from __future__ import annotations
 
 import csv
@@ -24,18 +25,23 @@ import io
 import requests
 
 from .audit import UA
+
 # Reuse the column-alias heuristic and dict-unwrapping field reader from sources.
-from .sources import _first_field, _socrata_map_row
+from .sources import _socrata_map_row
 
 __all__ = [
-    "localfile_collect", "url_csv_collect", "wikidata_collect", "ckan_collect",
+    "localfile_collect",
+    "url_csv_collect",
+    "wikidata_collect",
+    "ckan_collect",
     "map_business_rows",
 ]
 
 
 # ─────────────────── reusable pure column mapper ─────────────────────────────
-def map_business_rows(rows, source: str, source_url: str = "",
-                      limit: int | None = None) -> list[dict]:
+def map_business_rows(
+    rows, source: str, source_url: str = "", limit: int | None = None
+) -> list[dict]:
     """Map an iterable of dict rows to normalized lead dicts (no network).
 
     Reuses sources._socrata_map_row's alias-based column heuristic, then stamps
@@ -108,7 +114,7 @@ def localfile_collect(path, limit=None, log=print) -> list[dict]:
         if low.endswith(".xlsx") or low.endswith(".xlsm"):
             rows = _read_xlsx_rows(p)
         elif low.endswith(".csv") or low.endswith(".tsv") or low.endswith(".txt"):
-            with open(p, "r", encoding="utf-8-sig", newline="") as fh:
+            with open(p, encoding="utf-8-sig", newline="") as fh:
                 rows = _read_csv_text(fh.read())
         else:
             log(f"  localfile: unsupported file type ({p}); want .csv/.xlsx")
@@ -170,7 +176,7 @@ LIMIT {int(limit)}
 def _parse_wkt_point(wkt: str):
     """'Point(lon lat)' -> (lat, lon) floats, or (None, None)."""
     try:
-        inner = wkt[wkt.index("(") + 1:wkt.index(")")]
+        inner = wkt[wkt.index("(") + 1 : wkt.index(")")]
         lon_s, lat_s = inner.split()
         return float(lat_s), float(lon_s)
     except Exception:
@@ -187,9 +193,12 @@ def wikidata_collect(bbox, limit=None, log=print) -> list[dict]:
     cap = min(500, int(limit) if limit else 200)
     query = _wikidata_query((south, west, north, east), cap)
     try:
-        r = requests.get(WIKIDATA_SPARQL, params={"query": query, "format": "json"},
-                         headers={"User-Agent": UA, "Accept": "application/sparql-results+json"},
-                         timeout=40)
+        r = requests.get(
+            WIKIDATA_SPARQL,
+            params={"query": query, "format": "json"},
+            headers={"User-Agent": UA, "Accept": "application/sparql-results+json"},
+            timeout=40,
+        )
         if r.status_code != 200:
             log(f"  wikidata: HTTP {r.status_code}")
             return []
@@ -210,21 +219,24 @@ def wikidata_collect(bbox, limit=None, log=print) -> list[dict]:
             continue
         seen.add(key)
         lat, lon = _parse_wkt_point((b.get("coord", {}) or {}).get("value", ""))
-        out.append({
-            "name": name,
-            "category": "",
-            "website": (b.get("website", {}) or {}).get("value") or None,
-            "phone": None,
-            "email": None,
-            "address": "",
-            "city": "",
-            "state": "",
-            "zip": "",
-            "brand": "",
-            "lat": lat, "lon": lon,
-            "source": "wikidata",
-            "source_url": item_uri,
-        })
+        out.append(
+            {
+                "name": name,
+                "category": "",
+                "website": (b.get("website", {}) or {}).get("value") or None,
+                "phone": None,
+                "email": None,
+                "address": "",
+                "city": "",
+                "state": "",
+                "zip": "",
+                "brand": "",
+                "lat": lat,
+                "lon": lon,
+                "source": "wikidata",
+                "source_url": item_uri,
+            }
+        )
         if limit and len(out) >= limit:
             break
     log(f"  wikidata: {len(out)} items with a website")
@@ -245,9 +257,12 @@ def _ckan_resource_rows(resource: dict, log) -> list[dict]:
     # 1) datastore_search (structured) if the resource is datastore-active.
     if rid and resource.get("datastore_active"):
         try:
-            r = requests.get(f"{CKAN_BASE}/action/datastore_search",
-                             params={"resource_id": rid, "limit": 50},
-                             headers={"User-Agent": UA}, timeout=25)
+            r = requests.get(
+                f"{CKAN_BASE}/action/datastore_search",
+                params={"resource_id": rid, "limit": 50},
+                headers={"User-Agent": UA},
+                timeout=25,
+            )
             if r.status_code == 200:
                 recs = r.json().get("result", {}).get("records", [])
                 if recs:
@@ -273,9 +288,12 @@ def ckan_collect(place_label, limit=None, log=print) -> list[dict]:
         log("  ckan: no place label; skipping.")
         return []
     try:
-        r = requests.get(f"{CKAN_BASE}/action/package_search",
-                         params={"q": f"{place} business license", "rows": 10},
-                         headers={"User-Agent": UA}, timeout=25)
+        r = requests.get(
+            f"{CKAN_BASE}/action/package_search",
+            params={"q": f"{place} business license", "rows": "10"},
+            headers={"User-Agent": UA},
+            timeout=25,
+        )
         if r.status_code != 200:
             log(f"  ckan: HTTP {r.status_code}")
             return []
@@ -287,23 +305,26 @@ def ckan_collect(place_label, limit=None, log=print) -> list[dict]:
     out: list[dict] = []
     pulled = 0
     for pkg in packages:
-        if pulled >= 2:                       # only a couple of datasets
+        if pulled >= 2:  # only a couple of datasets
             break
         resources = pkg.get("resources", []) or []
         # prefer datastore-active / CSV resources
         resources = sorted(
             resources,
-            key=lambda res: 0 if (res.get("datastore_active")
-                                  or "csv" in (res.get("format", "") or "").lower())
-            else 1,
+            key=lambda res: (
+                0
+                if (res.get("datastore_active") or "csv" in (res.get("format", "") or "").lower())
+                else 1
+            ),
         )
         for res in resources[:2]:
             rows = _ckan_resource_rows(res, log)
             if not rows:
                 continue
             src_url = pkg.get("name") and f"https://catalog.data.gov/dataset/{pkg['name']}" or ""
-            mapped = map_business_rows(rows, source="ckan", source_url=src_url,
-                                       limit=(limit - len(out)) if limit else None)
+            mapped = map_business_rows(
+                rows, source="ckan", source_url=src_url, limit=(limit - len(out)) if limit else None
+            )
             out.extend(mapped)
             log(f"    {pkg.get('title') or pkg.get('name') or '?'}: {len(mapped)} records")
             pulled += 1

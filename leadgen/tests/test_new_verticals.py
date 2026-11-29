@@ -3,6 +3,7 @@ Scoring tests for the five new verticals (restaurants, home_services, no_ssl,
 healthcare_web, directory_only). Importing each module self-registers it.
 Run:  python leadgen/tests/test_new_verticals.py
 """
+
 import os
 import sys
 
@@ -12,20 +13,24 @@ import leadgen
 from leadgen import get_vertical
 
 # Importing each module triggers self-registration via register(Vertical(...)).
-from leadgen.verticals import restaurants      # noqa: F401
-from leadgen.verticals import home_services    # noqa: F401
-from leadgen.verticals import no_ssl           # noqa: F401
-from leadgen.verticals import healthcare_web   # noqa: F401
-from leadgen.verticals import directory_only   # noqa: F401
+from leadgen.verticals import (
+    directory_only,  # noqa: F401
+    healthcare_web,  # noqa: F401
+    home_services,  # noqa: F401
+    no_ssl,  # noqa: F401
+    restaurants,  # noqa: F401
+)
 
 
 def test_all_five_registered():
     keys = set(leadgen.all_verticals())
-    assert {"restaurants", "home_services", "no_ssl",
-            "healthcare_web", "directory_only"} <= keys, keys
+    assert {"restaurants", "home_services", "no_ssl", "healthcare_web", "directory_only"} <= keys, (
+        keys
+    )
 
 
 # ── restaurants: web_design-style, targeted to food ──────────────────────────
+
 
 def test_restaurants_no_site_is_top_lead():
     v = get_vertical("restaurants")
@@ -41,23 +46,40 @@ def test_restaurants_weak_link_is_top_lead():
 
 def test_restaurants_http_no_mobile_is_b():
     v = get_vertical("restaurants")
-    rec = {"name": "X", "website": "http://x.example",
-           "audit": {"reachable": True, "https": False, "mobile_viewport": False,
-                     "load_ms": 1000, "builder": ""}}
+    rec = {
+        "name": "X",
+        "website": "http://x.example",
+        "audit": {
+            "reachable": True,
+            "https": False,
+            "mobile_viewport": False,
+            "load_ms": 1000,
+            "builder": "",
+        },
+    }
     _, tier, why = v.score(rec)
     assert tier == "B" and "no HTTPS" in why
 
 
 def test_restaurants_clean_site_is_c():
     v = get_vertical("restaurants")
-    rec = {"name": "X", "website": "https://x.example",
-           "audit": {"reachable": True, "https": True, "mobile_viewport": True,
-                     "load_ms": 800, "builder": ""}}
+    rec = {
+        "name": "X",
+        "website": "https://x.example",
+        "audit": {
+            "reachable": True,
+            "https": True,
+            "mobile_viewport": True,
+            "load_ms": 800,
+            "builder": "",
+        },
+    }
     _, tier, why = v.score(rec)
     assert tier == "C" and "no obvious issues" in why
 
 
 # ── home_services: web_design-style, trade-tuned opener ───────────────────────
+
 
 def test_home_services_no_site_is_top_lead():
     v = get_vertical("home_services")
@@ -67,34 +89,40 @@ def test_home_services_no_site_is_top_lead():
 
 def test_home_services_clean_site_is_c():
     v = get_vertical("home_services")
-    rec = {"name": "X", "website": "https://x.example",
-           "audit": {"reachable": True, "https": True, "mobile_viewport": True,
-                     "load_ms": 700, "builder": ""}}
+    rec = {
+        "name": "X",
+        "website": "https://x.example",
+        "audit": {
+            "reachable": True,
+            "https": True,
+            "mobile_viewport": True,
+            "load_ms": 700,
+            "builder": "",
+        },
+    }
     _, tier, _ = v.score(rec)
     assert tier == "C"
 
 
 def test_home_services_opener_mentions_trade_and_city():
     v = get_vertical("home_services")
-    opener = v.opener_fn({"name": "X", "website": "", "category": "plumber",
-                          "city": "Denver"})
+    opener = v.opener_fn({"name": "X", "website": "", "category": "plumber", "city": "Denver"})
     assert "plumber" in opener and "Denver" in opener
 
 
 # ── no_ssl: real reachable http site is THE lead ──────────────────────────────
 
+
 def test_no_ssl_http_site_is_top_lead():
     v = get_vertical("no_ssl")
-    rec = {"name": "X", "website": "http://x.example",
-           "audit": {"reachable": True, "https": False}}
+    rec = {"name": "X", "website": "http://x.example", "audit": {"reachable": True, "https": False}}
     _, tier, why = v.score(rec)
     assert tier == "A" and "not secure" in why.lower()
 
 
 def test_no_ssl_https_site_is_c():
     v = get_vertical("no_ssl")
-    rec = {"name": "X", "website": "https://x.example",
-           "audit": {"reachable": True, "https": True}}
+    rec = {"name": "X", "website": "https://x.example", "audit": {"reachable": True, "https": True}}
     _, tier, why = v.score(rec)
     assert tier == "C" and "already secure" in why
 
@@ -112,6 +140,7 @@ def test_no_ssl_weak_site_is_not_a_lead():
 
 
 # ── healthcare_web: no website is the headline signal ─────────────────────────
+
 
 def test_healthcare_no_site_is_top_lead():
     v = get_vertical("healthcare_web")
@@ -138,6 +167,7 @@ def test_healthcare_real_site_is_c():
 
 
 # ── directory_only: only a directory link is the lead ─────────────────────────
+
 
 def test_directory_yelp_is_top_lead():
     v = get_vertical("directory_only")
@@ -168,12 +198,15 @@ def _run_all():
     failed = 0
     for fn in fns:
         try:
-            fn(); print(f"  PASS {fn.__name__}")
+            fn()
+            print(f"  PASS {fn.__name__}")
         except AssertionError as e:
-            failed += 1; print(f"  FAIL {fn.__name__}: {e}")
+            failed += 1
+            print(f"  FAIL {fn.__name__}: {e}")
         except Exception as e:
-            failed += 1; print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
-    print(f"\n{len(fns)-failed}/{len(fns)} passed")
+            failed += 1
+            print(f"  ERROR {fn.__name__}: {type(e).__name__}: {e}")
+    print(f"\n{len(fns) - failed}/{len(fns)} passed")
     return failed
 
 
