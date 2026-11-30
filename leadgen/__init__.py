@@ -25,4 +25,4 @@ __all__ = [
     "all_verticals",
     "run_pipeline",
 ]
-__version__ = "1.1.0"
+__version__ = "1.1.1"
