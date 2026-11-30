@@ -30,10 +30,10 @@ def test_invalid_syntax_is_invalid():
 
 def test_phone_artifact_local_is_invalid():
     # Page text "call 800-6054 michael@x.com" collapses into one token when
-    # scraped; the domain is real but the mailbox is not (hard-bounced in prod
-    # 2026-09-01). No DNS needed — rejected before the MX lookup.
+    # scraped; the domain may be real but the mailbox is not (this shape has
+    # hard-bounced in practice). No DNS needed — rejected before the MX lookup.
     for artifact in [
-        "800-6054michael@fulcrumpointinsurance.com",
+        "800-6054michael@example-insurance.com",
         "707.5551234info@example.com",
         "415)5551212bob@example.com",
     ]:
