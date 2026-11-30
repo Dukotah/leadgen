@@ -13,19 +13,14 @@ import argparse
 import sys
 
 from . import all_verticals, get_vertical, run_pipeline
+from .console import enable_utf8
 from .pipeline import last_outputs
 
 
 def main(argv=None) -> int:
     # Make logging robust on Windows consoles / redirected output, where the
     # default code page (cp1252) can't encode the glyphs in our progress lines.
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure is not None:
-            try:
-                reconfigure(encoding="utf-8", errors="replace")
-            except Exception:
-                pass
+    enable_utf8()
 
     ap = argparse.ArgumentParser(prog="leadgen", description="Universal lead-gen engine")
     ap.add_argument("--list", action="store_true", help="list available verticals and exit")

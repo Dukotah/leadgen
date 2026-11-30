@@ -25,6 +25,7 @@ from flask import Flask, jsonify, render_template_string, request, send_file
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from leadgen import all_verticals, get_vertical, run_pipeline
+from leadgen.console import enable_utf8
 from leadgen.diagnostics import check_connectivity, explain_empty_result, friendly_error
 from leadgen.geo import MARKETS
 from leadgen.pipeline import last_outputs, load_crm_names
@@ -1058,9 +1059,12 @@ loadSavedMarkets(); loadRecent(); maybeStartTour();
 
 
 def main():
+    # Before the first print: a stock Windows console reports cp1252, and a
+    # glyph it cannot encode would kill the process on the banner line.
+    enable_utf8()
     port = free_port()
     print("\n" + "=" * 46)
-    print(f"  Lead Engine  →  http://127.0.0.1:{port}")
+    print(f"  Lead Engine  ->  http://127.0.0.1:{port}")
     print("=" * 46 + "\n")
     # Bind to loopback by default (this is a single-user local tool). Containers
     # set LEADGEN_HOST=0.0.0.0 so the published port is reachable from the host.

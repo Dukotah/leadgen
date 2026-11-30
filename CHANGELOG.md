@@ -4,6 +4,19 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project aims for
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **The GUI would not start on a stock Windows console.** `gui/app.py` printed an
+  arrow in its startup banner, and a default `cmd.exe` / PowerShell window
+  reports cp1252, so the process died with `UnicodeEncodeError` on its very
+  first line - `gui/run.bat` looked like it did nothing. The CLI already
+  guarded against this inline; that guard is now `leadgen/console.py`
+  (`enable_utf8()`), called by every entry point, and the entry points keep
+  their console strings ASCII so the output stays readable where UTF-8 cannot be
+  rendered at all. `gui/launch.py` was the worst case: its ellipsis crashed the
+  packaged .exe while it was reporting a startup failure.
+
 ## [1.1.0] - 2026-11-30
 
 The "reliable leads" release: every row that reaches the CRM CSV is qualified,

@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(ROOT, "gui"))
 try:
     import flask  # noqa: F401
 except ImportError:
-    print("SKIP gui test — Flask not installed (pip install -r gui/requirements.txt)")
+    print("SKIP gui test - Flask not installed (pip install -r gui/requirements.txt)")
     if "pytest" in sys.modules:  # collected by pytest: skip instead of exiting
         import pytest
 
