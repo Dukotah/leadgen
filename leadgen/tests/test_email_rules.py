@@ -10,8 +10,8 @@ from leadgen.email_rules import (
 
 
 def test_blocked_tlds():
-    assert is_blocked_tld("clerk@cityofsantarosa.gov")
-    assert is_blocked_tld("prof@stanford.edu")
+    assert is_blocked_tld("clerk@example-city.gov")
+    assert is_blocked_tld("prof@example-university.edu")
     assert not is_blocked_tld("owner@acme.com")
 
 

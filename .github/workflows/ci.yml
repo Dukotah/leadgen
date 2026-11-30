@@ -26,6 +26,11 @@ jobs:
         run: ruff check --output-format=github .
       - name: ruff format --check
         run: ruff format --check .
+      - name: No lead data committed (the repo is a tool, not a dataset)
+        run: |
+          if git ls-files | grep -iE '\.(csv|tsv|xlsx|jsonl|sqlite|parquet|vcf)$'; then
+            echo "::error::lead data files are tracked; remove them (see CONTRIBUTING.md hard rules)"; exit 1
+          fi
 
   typecheck:
     name: Type check (mypy)

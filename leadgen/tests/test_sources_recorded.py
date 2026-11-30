@@ -243,15 +243,15 @@ def test_osm_collect_parses_overpass_elements():
                     "lat": 30.27,
                     "lon": -97.74,
                     "tags": {
-                        "name": "Franklin BBQ",
+                        "name": "Pecan Street Smokehouse",
                         "amenity": "restaurant",
-                        "addr:housenumber": "900",
-                        "addr:street": "E 11th St",
+                        "addr:housenumber": "1200",
+                        "addr:street": "Example Ave",
                         "addr:city": "Austin",
                         "addr:state": "TX",
                         "addr:postcode": "78702",
                         "phone": "512-555-0199",
-                        "website": "https://franklinbbq.example",
+                        "website": "https://pecansmokehouse.example",
                     },
                 },
                 {
@@ -277,12 +277,12 @@ def test_osm_collect_parses_overpass_elements():
 
     assert len(recs) == 2, recs
     by_name = {r["name"]: r for r in recs}
-    assert "Franklin BBQ" in by_name
+    assert "Pecan Street Smokehouse" in by_name
     assert "Tiny Shop" in by_name  # name falls back to `operator`
-    fb = by_name["Franklin BBQ"]
+    fb = by_name["Pecan Street Smokehouse"]
     assert fb["category"] == "restaurant"
     assert fb["phone"] == "512-555-0199"
-    assert fb["website"] == "https://franklinbbq.example"
+    assert fb["website"] == "https://pecansmokehouse.example"
     assert fb["city"] == "Austin"
     assert fb["lat"] == 30.27 and fb["lon"] == -97.74
     assert fb["source"] == "osm"
