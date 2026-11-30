@@ -1,9 +1,9 @@
 # Web UI
-flask>=3.0
+flask>=3.1.3
 # Engine dependencies (also in leadgen/requirements.txt)
-requests>=2.31
-openpyxl>=3.1
-duckdb>=0.9            # only needed for the Overture (bulk) source
-dnspython>=2.6         # key-free MX lookups for the email gate
+requests>=2.34.2
+openpyxl>=3.1.5
+duckdb>=1.5.6            # only needed for the Overture (bulk) source
+dnspython>=2.8.0         # key-free MX lookups for the email gate
 # Optional: native desktop window instead of a browser tab
-pywebview>=5.0
+pywebview>=6.2.1
