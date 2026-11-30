@@ -12,6 +12,8 @@ import time
 
 import app as flask_module
 
+from leadgen.console import enable_utf8
+
 
 def find_free_port(start=5000):
     for p in (start, 5001, 5050, 8000, 8080, 8765):
@@ -45,6 +47,7 @@ def wait_for_server(port, timeout=8.0):
 
 
 def main():
+    enable_utf8()
     port = find_free_port()
     threading.Thread(target=start_flask, args=(port,), daemon=True).start()
     if not wait_for_server(port):
@@ -54,7 +57,7 @@ def main():
         import webview
     except ImportError:
         print(
-            f"pywebview not installed — open http://127.0.0.1:{port} in your browser,"
+            f"pywebview not installed - open http://127.0.0.1:{port} in your browser,"
             f"\nor: pip install pywebview"
         )
         # keep the Flask thread alive so the browser URL works

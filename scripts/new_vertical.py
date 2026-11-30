@@ -123,7 +123,7 @@ def main(argv: list[str]) -> int:
 
     path = os.path.join(VERTICALS_DIR, f"{key}.py")
     if os.path.exists(path):
-        print(f"error: {path} already exists — refusing to overwrite.", file=sys.stderr)
+        print(f"error: {path} already exists - refusing to overwrite.", file=sys.stderr)
         return 1
 
     label = key.replace("_", " ").title() + " that need a website"

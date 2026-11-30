@@ -2,8 +2,8 @@
 Single entry point for the packaged app (PyInstaller targets this file).
 
 Boots the Flask server on a free port in a background thread, then opens the UI:
-  - if pywebview is available → a native desktop window
-  - otherwise → the user's default web browser
+  - if pywebview is available -> a native desktop window
+  - otherwise -> the user's default web browser
 
 Designed so a double-clicked .exe "just works": no console interaction, picks an
 open port, and fails with a visible message rather than silently.
@@ -29,6 +29,8 @@ sys.path.insert(0, _BASE)
 sys.path.insert(0, os.path.dirname(_BASE))
 
 import app as flask_module  # noqa: E402
+
+from leadgen.console import enable_utf8  # noqa: E402
 
 
 def find_free_port(start=5000):
@@ -63,13 +65,14 @@ def wait_for_server(port, timeout=12.0):
 
 
 def main():
+    enable_utf8()
     port = find_free_port()
     threading.Thread(target=start_flask, args=(port,), daemon=True).start()
     url = f"http://127.0.0.1:{port}"
     if not wait_for_server(port):
         sys.stderr.write(f"Lead Engine failed to start on {url}\n")
         try:
-            input("Press Enter to close…")
+            input("Press Enter to close...")
         except Exception:
             pass
         return
