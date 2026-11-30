@@ -241,7 +241,7 @@ Python 3.10–3.13 across Linux, macOS and Windows, plus CodeQL:
 
 ```bash
 pip install -e ".[dev,gui]"
-pytest                          # engine suite (~300 offline tests, ~1s)
+pytest                          # engine suite (~390 offline tests, ~1s)
 python gui/test_gui.py          # GUI end-to-end; skips cleanly if Flask isn't installed
 ruff check . && ruff format --check .
 mypy leadgen

@@ -9,6 +9,8 @@ omit =
     leadgen/__main__.py
     gui/*
     */gui/*
+    # a test drops a throwaway extractor module in and deletes it; it has no source to report
+    leadgen/extractors/zz*
 
 [report]
 show_missing = True

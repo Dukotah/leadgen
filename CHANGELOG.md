@@ -4,7 +4,7 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project aims for
 [Semantic Versioning](https://semver.org/).
 
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-11-30
 
 The "reliable leads" release: every row that reaches the CRM CSV is qualified,
 its email is verified, and it carries a stable identity. Still free, still no
