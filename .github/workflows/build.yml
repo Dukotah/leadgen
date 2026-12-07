@@ -55,39 +55,13 @@ jobs:
       - name: Run the full offline test suite before packaging
         run: |
           pytest
-          python gui/test_gui.py
 
       - name: Build the binary
         run: pyinstaller --clean --noconfirm gui/LeadEngine.spec
 
-      - name: Smoke-test the binary boots and serves
+      - name: Smoke-test the packaged app (runs the offline demo through its real API)
         shell: bash
-        run: |
-          python - "${{ matrix.binary }}" <<'PY'
-          import subprocess, sys, time, urllib.request
-          binary = sys.argv[1]
-          proc = subprocess.Popen([binary])
-          ok = False
-          for _ in range(25):
-              time.sleep(1)
-              for port in (5000, 5001, 5050, 8000, 8080, 8765, 8910):
-                  try:
-                      r = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2)
-                      if r.status == 200:
-                          print(f"Served on port {port}")
-                          ok = True
-                          break
-                  except Exception:
-                      pass
-              if ok:
-                  break
-          proc.terminate()
-          try:
-              proc.wait(timeout=10)
-          except Exception:
-              proc.kill()
-          sys.exit(0 if ok else 1)
-          PY
+        run: python scripts/smoke_frozen.py "${{ matrix.binary }}"
 
       - name: Name the binary for upload
         shell: bash

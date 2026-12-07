@@ -13,11 +13,12 @@ the pipeline is source-agnostic:
 
 from __future__ import annotations
 
+import re
 import time
 
 import requests
 
-from .audit import UA
+from .audit import user_agent
 
 # ───────────────────────── Overture (bulk, national) ─────────────────────────
 FALLBACK_RELEASE = "2026-05-20.0"
@@ -176,7 +177,9 @@ def _get_json_retry(url, *, params=None, timeout=20, log=print, label="request",
     last = ""
     for attempt in range(RETRY_ATTEMPTS):
         try:
-            r = requests.get(url, params=params, headers={"User-Agent": UA}, timeout=timeout)
+            r = requests.get(
+                url, params=params, headers={"User-Agent": user_agent()}, timeout=timeout
+            )
             if r.status_code == 200:
                 try:
                     return r.json()
@@ -207,7 +210,11 @@ def _overpass_body(bbox, tag_filters: list[str], timeout: int = 60) -> str:
     bb = f"({south},{west},{north},{east})"
     parts = []
     for tf in tag_filters:
-        if "=" in tf:
+        if re.match(r"^[a-z_:]+~", tf):
+            # Regex filter ("craft~^(plumber|plumbing)$"), case-insensitive, named only.
+            k, v = tf.split("~", 1)
+            parts.append(f'nwr["{k}"~"{v}",i]["name"]{bb};')
+        elif "=" in tf:
             k, v = tf.split("=", 1)
             parts.append(f'nwr["{k}"="{v}"]{bb};')
         else:
@@ -228,7 +235,7 @@ def _overpass_query(bbox, tag_filters: list[str], timeout: int = 60) -> list[dic
         for attempt in range(2):
             try:
                 r = requests.post(  # nosec B113 - timeout is set (computed)
-                    endpoint, data=body, headers={"User-Agent": UA}, timeout=timeout + 10
+                    endpoint, data=body, headers={"User-Agent": user_agent()}, timeout=timeout + 10
                 )
                 if r.status_code == 200:
                     return r.json().get("elements", [])
@@ -308,6 +315,11 @@ _SOCRATA_FIELDS = {
         "ownername",
         "owner_name",
         "business",
+        "company",
+        "organization",
+        "organisation",
+        "firm",
+        "account",
     ),
     "address": (
         "address",
@@ -324,9 +336,42 @@ _SOCRATA_FIELDS = {
     "city": ("city", "business_city", "physical_city", "mail_city"),
     "state": ("state", "business_state", "physical_state"),
     "zip": ("zip", "zip_code", "zipcode", "postal_code", "business_zip"),
-    "phone": ("phone", "phone_number", "business_phone", "telephone"),
-    "website": ("website", "url", "web", "web_address"),
+    "phone": (
+        "phone",
+        "phone_number",
+        "business_phone",
+        "telephone",
+        "tel",
+        "mobile",
+        "contact_phone",
+    ),
+    "website": (
+        "website",
+        "url",
+        "web",
+        "web_address",
+        "site",
+        "web_site",
+        "homepage",
+        "domain",
+    ),
+    "email": ("email", "email_address", "e_mail", "contact_email", "business_email"),
+    "category": (
+        "category",
+        "type",
+        "business_type",
+        "industry",
+        "niche",
+        "sic_description",
+        "naics_description",
+    ),
 }
+
+
+def _norm_key(k: object) -> str:
+    """'Business Name ' / 'E-mail' -> 'business_name' / 'e_mail': spreadsheet headers
+    are written for people, so match them the way a person reads them."""
+    return re.sub(r"[^a-z0-9]+", "_", str(k).lower()).strip("_")
 
 
 def _first_field(row: dict, keys) -> str:
@@ -340,6 +385,7 @@ def _first_field(row: dict, keys) -> str:
 
 
 def _socrata_map_row(row: dict) -> dict | None:
+    row = {_norm_key(k): v for k, v in row.items()}
     name = _first_field(row, _SOCRATA_FIELDS["name"])
     if not name:
         return None
@@ -347,10 +393,10 @@ def _socrata_map_row(row: dict) -> dict | None:
     addr = _first_field(row, _SOCRATA_FIELDS["address"])
     return {
         "name": name,
-        "category": "business license",
+        "category": _first_field(row, _SOCRATA_FIELDS["category"]) or "business license",
         "website": _first_field(row, _SOCRATA_FIELDS["website"]) or None,
         "phone": _first_field(row, _SOCRATA_FIELDS["phone"]) or None,
-        "email": None,
+        "email": _first_field(row, _SOCRATA_FIELDS["email"]) or None,
         "address": ", ".join(p for p in [addr, city] if p),
         "city": city,
         "state": _first_field(row, _SOCRATA_FIELDS["state"]),

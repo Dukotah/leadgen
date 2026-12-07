@@ -24,7 +24,7 @@ import io
 
 import requests
 
-from .audit import UA
+from .audit import user_agent
 
 # Reuse the column-alias heuristic and dict-unwrapping field reader from sources.
 from .sources import _socrata_map_row
@@ -136,7 +136,7 @@ def url_csv_collect(url, limit=None, log=print) -> list[dict]:
     if not url:
         return []
     try:
-        r = requests.get(url, headers={"User-Agent": UA}, timeout=30)
+        r = requests.get(url, headers={"User-Agent": user_agent()}, timeout=30)
         if r.status_code != 200:
             log(f"  url_csv: HTTP {r.status_code} for {url}")
             return []
@@ -196,7 +196,7 @@ def wikidata_collect(bbox, limit=None, log=print) -> list[dict]:
         r = requests.get(
             WIKIDATA_SPARQL,
             params={"query": query, "format": "json"},
-            headers={"User-Agent": UA, "Accept": "application/sparql-results+json"},
+            headers={"User-Agent": user_agent(), "Accept": "application/sparql-results+json"},
             timeout=40,
         )
         if r.status_code != 200:
@@ -261,7 +261,7 @@ def _ckan_resource_rows(resource: dict, log) -> list[dict]:
             r = requests.get(
                 f"{CKAN_BASE}/action/datastore_search",
                 params={"resource_id": rid, "limit": 50},
-                headers={"User-Agent": UA},
+                headers={"User-Agent": user_agent()},
                 timeout=25,
             )
             if r.status_code == 200:
@@ -274,7 +274,7 @@ def _ckan_resource_rows(resource: dict, log) -> list[dict]:
     url = resource.get("url", "")
     if url and ("csv" in fmt or url.lower().endswith(".csv")):
         try:
-            r = requests.get(url, headers={"User-Agent": UA}, timeout=25)
+            r = requests.get(url, headers={"User-Agent": user_agent()}, timeout=25)
             if r.status_code == 200:
                 return _read_csv_text(r.text)[:50]
         except Exception as e:
@@ -292,7 +292,7 @@ def ckan_collect(place_label, limit=None, log=print) -> list[dict]:
         r = requests.get(
             f"{CKAN_BASE}/action/package_search",
             params={"q": f"{place} business license", "rows": "10"},
-            headers={"User-Agent": UA},
+            headers={"User-Agent": user_agent()},
             timeout=25,
         )
         if r.status_code != 200:

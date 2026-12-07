@@ -25,7 +25,8 @@ ENTRY_POINTS = (
     "gui/app.py",
     "gui/launch.py",
     "gui/desktop_app.py",
-    "gui/test_gui.py",
+    "leadgen/gui/launch.py",
+    "leadgen/gui/app.py",
     "leadgen/__main__.py",
     "scripts/new_vertical.py",
 )

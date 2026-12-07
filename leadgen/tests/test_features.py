@@ -104,3 +104,15 @@ def _run_all():
 
 if __name__ == "__main__":
     raise SystemExit(_run_all())
+
+
+def test_demo_showcases_the_extractors():
+    # The bundled cafe page carries owner, socials, hours and a founding year, so the
+    # demo (and the packaged-app smoke test) proves extraction works end to end.
+    leads = run_pipeline(
+        get_vertical("web_design"), market="(demo)", demo=True, log=lambda *_: None
+    )
+    cafe = next(r for r in leads if r["name"] == "Sunrise Cafe")
+    assert cafe["owner_name"] == "Maria Santos" and cafe["owner_title"] == "Owner"
+    assert cafe["instagram"] and cafe["facebook"]
+    assert cafe["hours"].startswith("Mon-Fri") and cafe["founded_year"] == "2011"

@@ -32,14 +32,18 @@ def _safe_submodules(pkg):
 hiddenimports = []
 hiddenimports += _safe_submodules("leadgen")            # all engine modules
 hiddenimports += _safe_submodules("leadgen.verticals")  # registered side-effects
-hiddenimports += ["duckdb", "openpyxl", "requests"]
+hiddenimports += ["duckdb", "openpyxl", "requests", "flask", "jinja2", "werkzeug.serving"]
+# dnspython does the email gate's MX lookups; its record types load dynamically.
+hiddenimports += _safe_submodules("dns")
 # pywebview's platform backends are optional; include only if importable here.
 hiddenimports += _safe_submodules("webview")
 
 # Demo fixtures live in leadgen/tests/fixtures.py (a .py module), so they're
 # already pulled in via collect_submodules above — no separate data files needed.
 # The app ships as a tool only: it bundles no lead data.
-datas = []
+# The interface page is a real file inside the leadgen.gui package; it must ship
+# next to the frozen module so Path(__file__).with_name("index.html") finds it.
+datas = [(os.path.join(REPO, "leadgen", "gui", "index.html"), os.path.join("leadgen", "gui"))]
 
 block_cipher = None
 

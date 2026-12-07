@@ -24,5 +24,7 @@ __all__ = [
     "get_vertical",
     "all_verticals",
     "run_pipeline",
+    "__version__",
 ]
-__version__ = "1.1.1"
+
+from ._version import __version__  # noqa: E402

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import requests
 
-from .audit import UA
+from .audit import user_agent
 
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 
@@ -29,7 +29,7 @@ def geocode_city(place: str) -> dict | None:
         r = requests.get(
             NOMINATIM,
             params={"q": place, "format": "json", "limit": "1"},
-            headers={"User-Agent": UA},
+            headers={"User-Agent": user_agent()},
             timeout=10,
         )
         if r.status_code != 200 or not r.json():

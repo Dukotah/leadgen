@@ -13,9 +13,16 @@ from __future__ import annotations
 # Bundled "website" HTML, keyed by the demo record's website URL. A record whose
 # URL maps to "" (or isn't here) is treated as unreachable by the audit.
 _WIX_CAFE = """
-<html><head><title>Sunrise Cafe</title></head>
+<html><head><title>Sunrise Cafe</title>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"CafeOrCoffeeShop","name":"Sunrise Cafe",
+ "openingHours":["Mo-Fr 07:00-15:00","Sa-Su 08:00-14:00"]}
+</script></head>
 <body><h1>Sunrise Cafe</h1>
-<p>Fresh coffee &amp; pastries in Tampa.</p>
+<p>Fresh coffee &amp; pastries in Tampa. A family cafe since 2011.</p>
+<p>Maria Santos, Owner</p>
+<p><a href="https://www.instagram.com/sunrisecafe.example">Instagram</a>
+ <a href="https://www.facebook.com/sunrisecafe.example">Facebook</a></p>
 <!-- built on wix.com --><script src="https://static.wix.com/app.js"></script>
 </body></html>
 """
@@ -35,7 +42,7 @@ _DEMO = [
             "category": "plumber",
             "website": "",
             "phone": "303-555-0144",
-            "email": "",
+            "email": "dispatch@summitplumbing.example",
             "address": "14 Pearl St",
             "city": "Boulder",
             "state": "CO",
@@ -54,7 +61,7 @@ _DEMO = [
             "category": "hairdresser",
             "website": "https://facebook.com/bellahairatx",
             "phone": "512-555-0102",
-            "email": "",
+            "email": "hello@bellahairstudio.example",
             "address": "2200 Guadalupe St",
             "city": "Austin",
             "state": "TX",
@@ -92,7 +99,7 @@ _DEMO = [
             "category": "restaurant",
             "website": "https://sunrisecafe.example",
             "phone": "813-555-0103",
-            "email": "",
+            "email": "hi@sunrisecafe.example",
             "address": "700 Channelside Dr",
             "city": "Tampa",
             "state": "FL",

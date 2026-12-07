@@ -16,6 +16,7 @@ Top-level table:
     enrich           = true           # bool — run per-site enrichment
     enrich_cap       = 150            # int  — enrich only the top-N (cost control)
     out              = "austin_web"   # str  — output filename stem
+    categories       = ["plumber", "electrician"]   # business types to look for
 
 Valid `sources` values: overture, osm, socrata, npi, foursquare, arcgis.
 

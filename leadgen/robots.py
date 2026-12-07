@@ -19,7 +19,7 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
-from .audit import UA, hostname
+from .audit import hostname, user_agent
 
 ROBOTS_TIMEOUT = 5
 _lock = threading.Lock()
@@ -39,7 +39,7 @@ def _robots_url(url: str) -> str:
 
 def _load(host_key: str, robots_url: str) -> RobotFileParser | None:
     try:
-        r = requests.get(robots_url, headers={"User-Agent": UA}, timeout=ROBOTS_TIMEOUT)
+        r = requests.get(robots_url, headers={"User-Agent": user_agent()}, timeout=ROBOTS_TIMEOUT)
     except Exception:
         return None
     if r.status_code != 200 or not r.text:
@@ -52,8 +52,9 @@ def _load(host_key: str, robots_url: str) -> RobotFileParser | None:
     return rp
 
 
-def allowed(url: str, ua: str = UA) -> bool:
+def allowed(url: str, ua: str | None = None) -> bool:
     """True unless the host's robots.txt explicitly disallows this URL for us."""
+    ua = ua or user_agent()
     if not url or os.environ.get("LEADGEN_IGNORE_ROBOTS"):
         return True
     host = hostname(url)

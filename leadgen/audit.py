@@ -10,16 +10,36 @@ from __future__ import annotations
 import os
 import re
 import time
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
-from .net import RateLimiter
+from ._version import __version__
+from .net import BlockedURL, RateLimiter, is_public_url
 
-UA = os.environ.get(
-    "LEADGEN_UA",
-    "LeadGen/1.0 (+https://github.com/Dukotah/leadgen; lead-gen research tool)",
-)
+_UA_ENV = os.environ.get("LEADGEN_UA", "").strip()
+_contact = ""
+
+
+def set_contact(contact: str | None) -> None:
+    """Add a contact (an email or URL) to the user agent so a site owner who sees
+    the request in their logs can tell who sent it. Printable ASCII only, short;
+    an empty value clears it. LEADGEN_UA, when set, still wins outright."""
+    global _contact
+    clean = "".join(ch for ch in str(contact or "") if 32 <= ord(ch) < 127 and ch not in "();")
+    _contact = clean.strip()[:120]
+
+
+def user_agent() -> str:
+    """The User-Agent sent on every request, read at call time so a GUI setting
+    takes effect without a restart."""
+    if _UA_ENV:
+        return _UA_ENV
+    tail = _contact or "lead-gen research tool"
+    return f"LeadGen/{__version__} (+https://github.com/Dukotah/leadgen; {tail})"
+
+
+UA = user_agent()  # import-time snapshot, kept for backwards compatibility
 AUDIT_TIMEOUT = 6
 
 # Domains that mean "no real website" — a social/listing page, not an owned site.
@@ -102,15 +122,36 @@ HOST_INTERVAL_S = float(os.environ.get("LEADGEN_HOST_INTERVAL", "1.0"))
 _LIMITER = RateLimiter(HOST_INTERVAL_S)
 
 
-def polite_get(url: str, timeout: int = AUDIT_TIMEOUT) -> requests.Response | None:
-    """GET with the project UA, robots.txt respected, per-host pacing. Returns
-    None when robots.txt forbids the fetch; transport errors propagate."""
-    from . import robots  # local import: robots imports UA/hostname from here
+MAX_REDIRECTS = 5
 
-    if not robots.allowed(url):
-        return None
-    _LIMITER.wait(hostname(url))
-    return requests.get(url, headers={"User-Agent": UA}, timeout=timeout, allow_redirects=True)
+
+def polite_get(url: str, timeout: int = AUDIT_TIMEOUT) -> requests.Response | None:
+    """GET with the project UA, robots.txt respected and per-host pacing.
+
+    Redirects are followed by hand so EVERY hop is checked: only public web
+    addresses are fetched (BlockedURL otherwise) and robots.txt is consulted for
+    each host. Returns None when robots.txt forbids a hop; transport errors
+    propagate to the caller.
+    """
+    from . import robots  # local import: robots imports from this module
+
+    current = url
+    for _ in range(MAX_REDIRECTS + 1):
+        if not is_public_url(current):
+            raise BlockedURL(current)
+        if not robots.allowed(current):
+            return None
+        _LIMITER.wait(hostname(current))
+        r = requests.get(
+            current, headers={"User-Agent": user_agent()}, timeout=timeout, allow_redirects=False
+        )
+        location = (
+            getattr(r, "headers", {}).get("Location") if getattr(r, "is_redirect", False) else None
+        )
+        if not location:
+            return r
+        current = urljoin(current, location)
+    raise requests.TooManyRedirects(f"more than {MAX_REDIRECTS} redirects: {url}")
 
 
 def fetch(url: str, timeout: int = AUDIT_TIMEOUT) -> requests.Response | None:
@@ -206,6 +247,8 @@ def audit_website(url: str) -> dict:
             return out
         ms = int((time.time() - t0) * 1000)
         return audit_from_html(r.text, r.url, reachable=r.status_code < 400, load_ms=ms)
+    except BlockedURL:
+        out["audit_notes"].append("Skipped: not a public web address")
     except requests.exceptions.SSLError:
         out["audit_notes"].append("SSL / broken cert")
     except requests.exceptions.Timeout:

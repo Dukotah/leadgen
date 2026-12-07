@@ -13,9 +13,12 @@ fixed number of attempts, sleep between them) without changing it.
 
 from __future__ import annotations
 
+import ipaddress
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
 
 
 def retry(fn, tries: int = 3, backoff: float = 1.0, exc=(Exception,)):
@@ -97,3 +100,81 @@ def parallel_collect(thunks: list, workers: int = 6) -> list:
     for part in results:
         flat.extend(part)
     return flat
+
+
+# ── public-address guard ───────────────────────────────────────────────────────
+# Website addresses come from third-party datasets (anyone can edit an OpenStreetMap
+# tag). Fetching one blindly would let a crafted record point this machine at your
+# router, a printer, or a cloud metadata service and copy what it finds into your
+# export. Everything the audit fetches must therefore be a public web address.
+
+_PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home", ".corp", ".intranet")
+_host_cache: dict[str, bool] = {}
+_host_lock = threading.Lock()
+
+
+class BlockedURL(Exception):
+    """Raised instead of fetching an address that is not a public web address."""
+
+
+def _resolve(host: str) -> list[str]:
+    """Resolve a hostname to IP strings ([] when it does not resolve). A seam for tests."""
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return []
+    return sorted({str(i[4][0]) for i in infos})
+
+
+def _ip_is_public(value: str) -> bool:
+    try:
+        ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(
+            value.split("%", 1)[0]
+        )
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
+
+
+def is_public_host(host: str) -> bool:
+    """True when `host` is a hostname or IP that points at the public internet.
+
+    A name that does not resolve is allowed (the fetch will simply fail and the
+    site is reported unreachable); a name that resolves to ANY private, loopback,
+    link-local or reserved address is not.
+    """
+    h = (host or "").strip().strip("[]").rstrip(".").lower()
+    if not h:
+        return False
+    if h == "localhost" or h.endswith(_PRIVATE_SUFFIXES) or "." not in h and ":" not in h:
+        return False
+    try:
+        ipaddress.ip_address(h.split("%", 1)[0])
+    except ValueError:
+        pass  # a hostname, resolved below
+    else:
+        return _ip_is_public(h)
+    with _host_lock:
+        if h in _host_cache:
+            return _host_cache[h]
+    addrs = _resolve(h)
+    ok = all(_ip_is_public(a) for a in addrs) if addrs else True
+    with _host_lock:
+        _host_cache[h] = ok
+    return ok
+
+
+def is_public_url(url: str) -> bool:
+    """True for an http(s) URL whose host is a public address."""
+    try:
+        parts = urlsplit(url if "://" in (url or "") else "http://" + (url or ""))
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and is_public_host(parts.hostname or "")
+
+
+def clear_host_cache() -> None:
+    with _host_lock:
+        _host_cache.clear()

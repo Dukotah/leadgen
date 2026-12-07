@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:   # run it by hand against any branch before merging
 
 permissions:
   contents: read
@@ -72,8 +73,6 @@ jobs:
           coverage run -m pytest
           coverage report
           coverage xml
-      - name: GUI end-to-end test (offline)
-        run: python gui/test_gui.py
       - name: CLI smoke test (offline demo)
         run: python -c "from leadgen import get_vertical, run_pipeline; assert run_pipeline(get_vertical('web_design'), market='(demo)', demo=True)"
       - name: Upload coverage report
@@ -98,3 +97,18 @@ jobs:
         with:
           name: python-dist
           path: dist/
+
+  packaged-app:
+    name: Packaged app (PyInstaller + smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[gui]" pyinstaller
+      - run: pyinstaller --clean --noconfirm gui/LeadEngine.spec
+      - name: Run the packaged app headless and drive the offline demo through it
+        run: python scripts/smoke_frozen.py dist/LeadEngine

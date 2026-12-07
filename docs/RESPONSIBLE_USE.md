@@ -143,7 +143,7 @@ Worth repeating because it changes your legal footing:
 
 Lead files are **regenerated per run** and must never land in a repo. The
 `.gitignore` enforces this — `*.csv`, `*.xlsx`, `*.jsonl`, `*.parquet`, `*.sqlite`
-and the GUI's `gui/_output/` are all ignored by design:
+and the GUI's `Lead Engine` folder (`Documents/Lead Engine`) are all ignored by design:
 
 ```gitignore
 # Scraped / generated lead data — NEVER commit this.

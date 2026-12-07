@@ -18,6 +18,12 @@ from .pipeline import last_outputs
 
 
 def main(argv=None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list and args_list[0] == "gui":
+        # `leadgen gui [--browser|--serve|--port N|--data-dir DIR]`
+        from .gui.launch import main as gui_main
+
+        return gui_main(args_list[1:])
     # Make logging robust on Windows consoles / redirected output, where the
     # default code page (cp1252) can't encode the glyphs in our progress lines.
     enable_utf8()
@@ -63,6 +69,16 @@ def main(argv=None) -> int:
     )
     ap.add_argument("--no-enrich", action="store_true", help="skip per-site enrichment")
     ap.add_argument("--out", help="output filename stem (writes <stem>_crm.csv + <stem>.xlsx)")
+    ap.add_argument(
+        "--category",
+        "-c",
+        nargs="+",
+        default=None,
+        metavar="TYPE",
+        help='business type(s) to look for, e.g. --category plumber electrician "hair salon". '
+        "Narrows every source to those types (synonyms and plurals are understood). "
+        "Default: whatever the vertical targets.",
+    )
     ap.add_argument(
         "--no-qualify",
         action="store_true",
@@ -154,6 +170,7 @@ def main(argv=None) -> int:
             "--vertical and --market are required (via flags, a leadgen.toml, --demo, or --list)"
         )
 
+    categories = args.category or file_cfg.get("categories") or None
     sources = tuple(args.sources or file_cfg.get("sources") or ["overture"])
     limit = args.limit if args.limit is not None else file_cfg.get("limit")
     enrich = (not args.no_enrich) if args.no_enrich else file_cfg.get("enrich", True)
@@ -208,6 +225,7 @@ def main(argv=None) -> int:
             enrich=False,
             enrich_cap=enrich_cap,
             demo=args.demo,
+            categories=categories,
             qualify=False,  # --count is a raw collection tally; don't gate it
             verify_emails=False,
             out_stem=None,
@@ -247,6 +265,7 @@ def main(argv=None) -> int:
         enrich=enrich,
         enrich_cap=enrich_cap,
         demo=args.demo,
+        categories=categories,
         qualify=not args.no_qualify,
         qualify_strict=args.strict,
         verify_emails=not args.no_verify_emails,

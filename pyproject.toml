@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leadgen"
-version = "1.1.1"
+version = "1.2.0"
 description = "A universal, key-free local-business lead-generation engine: collect → enrich → score → suppress → export, driven by swappable verticals."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -63,16 +63,20 @@ Changelog = "https://github.com/Dukotah/leadgen/blob/main/CHANGELOG.md"
 
 [project.scripts]
 leadgen = "leadgen.__main__:main"
+leadgen-gui = "leadgen.gui.launch:main"
 
 [tool.pytest.ini_options]
 # `pytest` from the repo root runs the engine suite; the GUI end-to-end test is a
-# plain script (python gui/test_gui.py) and is excluded from collection.
+# `pytest` collects only leadgen/tests (the GUI server tests live there too).
 testpaths = ["leadgen/tests"]
 addopts = "-q"
 
 [tool.setuptools]
 # Standard flat layout: the leadgen/ directory IS the package. No src-layout.
-packages = ["leadgen", "leadgen.verticals", "leadgen.extractors", "leadgen.tests"]
+packages = ["leadgen", "leadgen.verticals", "leadgen.extractors", "leadgen.gui", "leadgen.tests"]
+
+[tool.setuptools.package-data]
+"leadgen.gui" = ["index.html"]
 
 [tool.ruff]
 line-length = 100
@@ -89,7 +93,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Tests can use asserts and slightly looser style.
 "leadgen/tests/*" = ["B011"]
-# gui/*.py and gui/test_gui.py intentionally import after sys.path setup.
+# gui/*.py are launchers that set sys.path before importing.
 "gui/*" = ["E402"]
 "leadgen/verticals/__init__.py" = ["F401"]
 

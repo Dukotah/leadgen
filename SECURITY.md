@@ -36,8 +36,26 @@ when you opt in with `--smtp-probe` and your own `LEADGEN_SMTP_HELO` /
 `LEADGEN_SMTP_FROM`, one SMTP `RCPT TO` conversation per custom-domain address.
 It does not query search engines.
 
-The optional GUI/desktop app serves a local web UI bound to localhost for your own
-use; don't expose it to untrusted networks.
+The optional GUI/desktop app serves a local web UI bound to `127.0.0.1` for your
+own use, with these protections (reports of ways around any of them are in scope):
+
+- **DNS rebinding.** Requests whose `Host` header is not a loopback name are refused
+  (extra names must be listed in `LEADGEN_ALLOWED_HOSTS`), so a hostile hostname
+  pointing at your machine cannot read your results.
+- **Cross-site request forgery.** Every state-changing request must carry a custom
+  header only the app's own page sends, and requests whose `Origin` or
+  `Sec-Fetch-Site` say they are cross-site are refused, so another web page cannot
+  start a run or delete your history.
+- **Outbound requests.** Only public web addresses are fetched (private, loopback,
+  link-local and internal names are blocked, redirects are followed one hop at a
+  time and each hop is checked), so a crafted dataset record cannot aim the tool at
+  your router or a cloud metadata service.
+- **Files.** Downloads are served only from the exports folder; names come from the
+  app's own database and are re-checked against that folder.
+- **Browser hardening.** A Content-Security-Policy, `X-Frame-Options: DENY`,
+  `nosniff` and `no-referrer` are sent on every response.
+
+There is no login, so don't expose the app to untrusted networks.
 
 Because it processes data fetched from third-party sources, the security surface
 is mostly **parsing untrusted input** (HTML, JSON, CSV, geo data). Reports about

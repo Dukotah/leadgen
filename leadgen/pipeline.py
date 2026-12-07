@@ -6,8 +6,10 @@ Vertical-agnostic; all use-case specifics come from the Vertical object.
 from __future__ import annotations
 
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from . import categories as _categories
 from .export import write_outputs
 from .extractors import build_ctx, run_extractors
 from .geo import resolve_market
@@ -91,6 +93,10 @@ def _dedupe(leads: list[dict]) -> list[dict]:
     return list(seen.values())
 
 
+class RunCancelled(Exception):
+    """Raised by run_pipeline when its `cancel` event is set."""
+
+
 def last_outputs() -> tuple[str, str] | None:
     """(csv_path, xlsx_path) written by the most recent run_pipeline() call in
     this process, or None if that run wrote nothing."""
@@ -113,6 +119,8 @@ def run_pipeline(
     qualify_strict: bool = False,
     verify_emails: bool = True,
     smtp_probe: bool = False,
+    categories: list[str] | str | None = None,
+    cancel: threading.Event | None = None,
     log=print,
 ) -> list[dict]:
     """Run the full pipeline for one vertical in one market.
@@ -140,6 +148,12 @@ def run_pipeline(
              `email_status` / `email_reason`. Skipped in demo mode.
     smtp_probe: also RCPT-probe custom domains over SMTP (needs outbound port 25
              and LEADGEN_SMTP_HELO / LEADGEN_SMTP_FROM). Off by default.
+    categories: business types to look for ("plumber", "hair salon"; a list or a
+             comma-separated string). Narrows every source to those types and
+             re-checks each record by whole word, so "bar" never matches "barber".
+             None / empty = whatever the vertical targets. See leadgen/categories.py.
+    cancel: a threading.Event; set it to stop the run at the next safe point
+             (between sources and stages). run_pipeline then raises RunCancelled.
     Returns the scored, sorted list of lead dicts. Output file paths, when written,
     are available via last_outputs().
     """
@@ -149,6 +163,13 @@ def run_pipeline(
     if config_override:
         cfg.update(config_override)
 
+    wanted = _categories.normalize_keywords(categories)
+    cat_terms = _categories.expand(wanted)
+
+    def _check_cancel() -> None:
+        if cancel is not None and cancel.is_set():
+            raise RunCancelled("run cancelled")
+
     # 1. COLLECT
     leads: list[dict] = []
     if demo:
@@ -157,16 +178,28 @@ def run_pipeline(
         leads = demo_records()
         log(f"DEMO MODE — using {len(leads)} bundled sample businesses (no network).")
     else:
-        bbox, label = resolve_market(market)
-        log(f"Market: {label}  bbox={tuple(round(x, 3) for x in bbox)}")
+        if set(sources) <= {"localfile", "url_csv"}:
+            # Scoring your own list: there is no area to look up.
+            bbox, label = (0.0, 0.0, 0.0, 0.0), "(your list)"
+            log("Scoring your own list; no area lookup needed.")
+        else:
+            bbox, label = resolve_market(market)
+            log(f"Market: {label}  bbox={tuple(round(x, 3) for x in bbox)}")
+        if wanted:
+            log(f"Business type: {', '.join(wanted)}")
+        _check_cancel()
         if "overture" in sources:
             try:
-                leads += overture_collect(bbox, vertical.overture_categories, limit, log)
+                leads += overture_collect(
+                    bbox, cat_terms or vertical.overture_categories, limit, log
+                )
             except Exception as e:
                 log(f"  Overture failed: {e}")
-        if "osm" in sources and vertical.osm_tags:
+        _check_cancel()
+        osm_tags = _categories.osm_filters(cat_terms) if cat_terms else vertical.osm_tags
+        if "osm" in sources and osm_tags:
             try:
-                leads += osm_collect(bbox, vertical.osm_tags, log)
+                leads += osm_collect(bbox, osm_tags, log)
             except Exception as e:
                 log(f"  OSM failed: {e}")
         if "socrata" in sources:
@@ -179,13 +212,20 @@ def run_pipeline(
         if "npi" in sources:
             try:
                 leads += npi_collect(
-                    label, limit=limit, log=log, taxonomies=cfg.get("npi_taxonomies")
+                    label,
+                    limit=limit,
+                    log=log,
+                    taxonomies=cfg.get("npi_taxonomies")
+                    or _categories.npi_taxonomies(wanted)
+                    or None,
                 )
             except Exception as e:
                 log(f"  NPI failed: {e}")
         if "foursquare" in sources:
             try:
-                leads += foursquare_collect(bbox, vertical.overture_categories, limit, log)
+                leads += foursquare_collect(
+                    bbox, cat_terms or vertical.overture_categories, limit, log
+                )
             except Exception as e:
                 log(f"  Foursquare failed: {e}")
         if "arcgis" in sources:
@@ -243,6 +283,13 @@ def run_pipeline(
     for r in leads:
         stamp_identity(r)
 
+    # 1-. business-type filter: whole-word re-check of every record against the wanted types
+    if cat_terms:
+        before = len(leads)
+        leads = [r for r in leads if _categories.matches(r, cat_terms)]
+        log(f"Business-type filter ({', '.join(wanted)}): kept {len(leads)} of {before}")
+    _check_cancel()
+
     # 1a. drop businesses already in the user's CRM (never hand back a dupe)
     if exclude_names:
         before = len(leads)
@@ -268,6 +315,8 @@ def run_pipeline(
     # socials, hours, services, reviews, photos, accessibility) from the SAME
     # already-fetched homepage — no extractor re-fetches. See leadgen/extractors/.
     def _enrich_one(r: dict, ectx: dict) -> dict:
+        if cancel is not None and cancel.is_set():
+            return r
         vertical.enrich_fn(r, ectx)  # type: ignore[misc]
         try:
             run_extractors(r, build_ctx(r, config=cfg), log=log)
@@ -301,7 +350,12 @@ def run_pipeline(
                 done += 1
                 if done % 25 == 0:
                     log(f"  enriched {done}/{len(targets)}")
+                if cancel is not None and cancel.is_set():
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    break
+    _check_cancel()
 
+    _check_cancel()
     # 3b. VERIFY EMAILS — the last gate before an address reaches a CRM. Offline
     #     decency rules first (never .gov/.edu/.mil; the address must belong to the
     #     business, not a third party), then a key-free MX lookup. Definite bounces

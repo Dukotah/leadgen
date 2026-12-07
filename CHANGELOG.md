@@ -4,7 +4,75 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project aims for
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-07
+
+The "personal tool" release: the desktop app is now a complete, safe, installable
+workflow, not just a front end for the engine.
+
+### Added
+- **Business type.** Say what kind of business you want ("plumber, hair salon") in
+  the app (chips or free text), with `--category` on the command line, or
+  `categories = [...]` in `leadgen.toml`. Each source gets the right query (Overture
+  and Foursquare category filters, OpenStreetMap tag filters, NPI taxonomies) and
+  every record is re-checked by whole word, so "bar" never matches "barber".
+  Plurals and ~35 groups of synonyms are understood; unknown words are used as typed.
+- **Score your own list.** Upload a CSV of businesses in the app (or use
+  `--sources localfile`) and it audits each site, checks each email and scores the
+  list, with no area search. Column headings are now matched the way a person reads
+  them ("Business Name", "E-mail", "Web Site"), and email and category columns are
+  recognised (they were ignored before).
+- **`leadgen-gui` and `leadgen gui`**, plus `python -m leadgen.gui`. The interface
+  now lives in the installable package (`leadgen/gui/`), so
+  `pipx install "leadgen[gui] @ git+https://github.com/Dukotah/leadgen"` includes it.
+  Options: `--browser`, `--serve` (headless), `--port`, `--host`, `--data-dir`.
+- **Stop button.** `run_pipeline(..., cancel=event)` stops cleanly between sources and
+  stages (`RunCancelled`); the app shows it as Stop.
+- **Past runs.** Every run is saved (the 50 newest) and can be reopened, downloaded
+  or deleted from the app, and survives a restart.
+- **More downloads and a visible folder.** JSON and contact-card (.vcf) beside Excel
+  and CSV; a **Open folder** button; the path is always shown.
+- **A better results table.** Email, a colored email-check pill, clickable websites
+  and socials, friendlier headings, sensible default columns, an "emails found" tile.
+- **How picky / check emails** controls, and a **contact** setting that really is
+  added to the User-Agent (the field existed but did nothing).
+- **Packaged-app smoke test** (`scripts/smoke_frozen.py`) run in CI on every pull
+  request and on every release build: it starts the binary, runs the demo through its
+  real API and verifies the page, extractors, dnspython and data folder were bundled.
+- **Screenshots** in the README and docs, `docs/GUI.md`, and
+  `scripts/capture_screenshots.js` to regenerate them from the offline sample.
+- The demo cafe page now carries an owner, socials, opening hours and a founding
+  year, so the demo shows the extractors working.
+
+### Fixed
+- **Downloads did nothing in the native window.** The window toolkit blocks downloads
+  unless asked; they are now enabled.
+- **The packaged app wrote your files into a temp folder** that is deleted when the
+  app closes. Files and history now live in `Documents/Lead Engine` (override with
+  `LEADGEN_DATA_DIR` or `--data-dir`). Earlier runs are not migrated.
+- **Settings, the intro tour and "contacted" marks were forgotten on every launch** in
+  the native window (it ran in private mode). Its storage is now persisted.
+- **Results sent to the page included every business's full homepage HTML**, which
+  made large runs sluggish. Only the displayed columns are sent now.
+- The form defaulted to an arbitrary search ("Auto-service shops") because choices
+  were alphabetical; the flagship web-design search is first. Step numbers no longer
+  skip when the competitor box is hidden.
+
+### Security
+- The local server now refuses DNS-rebinding hosts and cross-site requests, sends
+  CSP / frame / referrer headers, serves downloads only from the exports folder, and
+  uses unguessable job ids. Details in `SECURITY.md`.
+- Only **public web addresses** are fetched (including every redirect hop) for site
+  audits and competitor pages; private, loopback, link-local and internal names are
+  refused. Website values come from third-party datasets, so this closes a way to
+  aim the tool at your own network.
+- Uploads are size-limited, numbers are clamped and sources are whitelisted.
+
+### Changed
+- One run at a time (a second request gets a clear message instead of starting a
+  duplicate). The GUI server tests moved into the main `pytest` suite;
+  `python gui/test_gui.py` no longer exists. `gui/*.py` are now thin launchers.
+
+## [1.1.1] - 2026-11-30
 
 ### Fixed
 - **The GUI would not start on a stock Windows console.** `gui/app.py` printed an
@@ -143,5 +211,7 @@ The first release. A universal, **key-free** local-business lead engine.
   GUI end-to-end test. The repo ships **no scraped data** (enforced by
   `.gitignore`).
 
-[1.1.0]: https://github.com/Dukotah/leadgen/compare/v1.0.0...HEAD
+[1.2.0]: https://github.com/Dukotah/leadgen/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/Dukotah/leadgen/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/Dukotah/leadgen/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Dukotah/leadgen/releases/tag/v1.0.0

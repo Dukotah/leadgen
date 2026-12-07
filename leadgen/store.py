@@ -121,3 +121,39 @@ class RunStore:
         if row is None:
             return None
         return {"meta": json.loads(row["meta"]), "leads": json.loads(row["leads"])}
+
+    def delete_run(self, run_id: int) -> bool:
+        """Remove one run. Returns whether a row was deleted."""
+        con = self._connect()
+        try:
+            cur = con.execute("DELETE FROM runs WHERE id = ?", (int(run_id),))
+            con.commit()
+            return cur.rowcount > 0
+        finally:
+            con.close()
+
+    def prune(self, keep: int = 50) -> list[dict]:
+        """Keep only the newest `keep` runs; returns the meta of the deleted ones so
+        the caller can also remove their export files."""
+        con = self._connect()
+        try:
+            rows = con.execute(
+                "SELECT id, meta FROM runs ORDER BY id DESC LIMIT -1 OFFSET ?", (int(keep),)
+            ).fetchall()
+            for r in rows:
+                con.execute("DELETE FROM runs WHERE id = ?", (r["id"],))
+            con.commit()
+        finally:
+            con.close()
+        return [json.loads(r["meta"]) for r in rows]
+
+    def list_summaries(self, limit: int = 30) -> list[dict]:
+        """Newest-first runs with their meta (no leads), for a history panel."""
+        con = self._connect()
+        try:
+            rows = con.execute(
+                "SELECT id, when_ts, meta FROM runs ORDER BY id DESC LIMIT ?", (int(limit),)
+            ).fetchall()
+        finally:
+            con.close()
+        return [{"id": r["id"], "when": r["when_ts"], "meta": json.loads(r["meta"])} for r in rows]

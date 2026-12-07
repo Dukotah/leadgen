@@ -14,7 +14,7 @@ import time
 
 import requests
 
-from .audit import UA
+from .audit import user_agent
 
 # Each probe: (key, label, how-to-test). Kept tiny + fast.
 _PROBES = [
@@ -24,7 +24,7 @@ _PROBES = [
         lambda: requests.get(
             "https://nominatim.openstreetmap.org/search",
             params={"q": "Santa Rosa, California", "format": "json", "limit": "1"},
-            headers={"User-Agent": UA},
+            headers={"User-Agent": user_agent()},
             timeout=10,
         ),
     ),
@@ -34,7 +34,7 @@ _PROBES = [
         lambda: requests.post(
             "https://overpass-api.de/api/interpreter",
             data="[out:json][timeout:5];node(38.43,-122.73,38.44,-122.72);out 1;",
-            headers={"User-Agent": UA},
+            headers={"User-Agent": user_agent()},
             timeout=15,
         ),
     ),
@@ -53,7 +53,7 @@ _PROBES = [
         lambda: requests.get(
             "http://api.us.socrata.com/api/catalog/v1",
             params={"q": "business license", "only": "dataset", "limit": "1"},
-            headers={"User-Agent": UA},
+            headers={"User-Agent": user_agent()},
             timeout=12,
         ),
     ),
@@ -63,7 +63,7 @@ _PROBES = [
         lambda: requests.get(
             "https://npiregistry.cms.hhs.gov/api/",
             params={"version": "2.1", "city": "Austin", "state": "TX", "limit": "1"},
-            headers={"User-Agent": UA},
+            headers={"User-Agent": user_agent()},
             timeout=12,
         ),
     ),
@@ -72,7 +72,7 @@ _PROBES = [
         "Foursquare mirror (deep, slow source)",
         lambda: requests.get(
             "https://data.source.coop/fused/fsq-os-places/2024-11-19/places/0.parquet",
-            headers={"User-Agent": UA, "Range": "bytes=0-0"},
+            headers={"User-Agent": user_agent(), "Range": "bytes=0-0"},
             timeout=15,
         ),
     ),

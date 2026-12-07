@@ -38,14 +38,13 @@ python leadgen/tests/test_features.py
 python leadgen/tests/test_heuristics.py
 python leadgen/tests/test_verticals.py
 python leadgen/tests/test_sources.py
-python gui/test_gui.py          # skips cleanly if Flask isn't installed
 # or, all at once:
 pytest leadgen/tests -q
 ```
 
 Test functions are named `test_*` so pytest collects them automatically. CI runs
-`pytest leadgen/tests -q` and `python gui/test_gui.py` on every push and PR — keep
-both green.
+`pytest` (which includes the GUI server tests), ruff, mypy and a packaged-app smoke
+test on every push and PR. Keep them green.
 
 ---
 
@@ -129,7 +128,7 @@ These are baked into the project's identity. PRs that break them won't be merged
 
 ## Pull request expectations
 
-- **Tests pass** — `pytest leadgen/tests -q` and `python gui/test_gui.py` both
+- **Tests pass** — `pytest` and the lint/type checks both
   green. Add tests for new logic.
 - **No new required dependencies without discussion.** Part of the appeal is that
   the engine installs with a short `requirements.txt`. Optional, lazily-imported
