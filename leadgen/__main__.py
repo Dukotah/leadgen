@@ -24,6 +24,11 @@ def main(argv=None) -> int:
         from .gui.launch import main as gui_main
 
         return gui_main(args_list[1:])
+    if args_list and args_list[0] == "mcp":
+        # `leadgen mcp [--data-dir DIR]`: serve the agent tools over MCP (stdio)
+        from .mcp_server import main as mcp_main
+
+        return mcp_main(args_list[1:])
     # Make logging robust on Windows consoles / redirected output, where the
     # default code page (cp1252) can't encode the glyphs in our progress lines.
     enable_utf8()
@@ -136,6 +141,12 @@ def main(argv=None) -> int:
         "via config_override['weights']",
     )
     ap.add_argument(
+        "--print-json",
+        action="store_true",
+        help="print the leads to stdout as a JSON array (display columns only) and send "
+        "the progress log to stderr, for scripts and agents",
+    )
+    ap.add_argument(
         "--json-summary",
         action="store_true",
         help="after the run, print a one-line JSON summary to stdout",
@@ -210,7 +221,9 @@ def main(argv=None) -> int:
 
     from .logsetup import make_logger
 
-    log = make_logger(quiet=args.quiet, verbose=args.verbose, log_file=args.log_file)
+    log = make_logger(
+        quiet=args.quiet, verbose=args.verbose, log_file=args.log_file, to_stderr=args.print_json
+    )
 
     # --count / --dry-run: collect + dedupe only. We disable enrichment and pass
     # no out_stem so nothing is written; run_pipeline still scores, but the cost
@@ -297,6 +310,14 @@ def main(argv=None) -> int:
         if "per-tier" in args.format:
             for t, p in exporters.write_per_tier(leads, cols, stem).items():
                 print(f"  -> tier {t}: {p}")
+
+    if args.print_json:
+        import json
+
+        from .export import enriched_columns
+        from .runs import project
+
+        print(json.dumps(project(leads, enriched_columns(vertical.columns)), ensure_ascii=False))
 
     if args.json_summary:
         import json

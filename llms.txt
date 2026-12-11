@@ -1,0 +1,17 @@
+# Lead Engine (leadgen)
+
+> Free, open-source local-business lead finder with an MCP server for AI agents. Reads open data (Overture Maps, OpenStreetMap, US government open data, the CMS provider registry), visits each business website once, qualifies the business (no website, social-only, dead or insecure site, DIY builder), checks each email (offline rules + DNS MX), and returns CRM-ready leads with stable ids. No API keys, no accounts, runs locally. MIT.
+
+- Repository: https://github.com/Dukotah/leadgen
+- Install the agent tools: `pipx install "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen"` then connect `leadgen-mcp` (stdio MCP)
+- Python: `from leadgen import agent; agent.find_leads("Austin, Texas", business_types="plumber")`
+- Command line: `leadgen --vertical web_design --market "Austin, Texas" --category plumber --print-json`
+- Desktop app: download LeadEngine-windows.exe / -macos / -linux from the latest release, or `leadgen-gui`
+
+## Docs
+
+- [MCP and agent toolkit](https://github.com/Dukotah/leadgen/blob/main/docs/MCP.md): tools, client setup (Claude Code, Claude Desktop, Cursor, Windsurf, Codex), Python usage
+- [CRM handoff](https://github.com/Dukotah/leadgen/blob/main/docs/CRM_HANDOFF.md): every output column and how to dedupe and import
+- [The desktop app](https://github.com/Dukotah/leadgen/blob/main/docs/GUI.md)
+- [Responsible use](https://github.com/Dukotah/leadgen/blob/main/docs/RESPONSIBLE_USE.md): licences, attribution, anti-spam
+- [Add a kind of lead](https://github.com/Dukotah/leadgen/blob/main/docs/ADD_A_VERTICAL.md)

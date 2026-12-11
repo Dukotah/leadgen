@@ -7,6 +7,7 @@
   <a href="https://github.com/Dukotah/leadgen/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dukotah/leadgen/ci.yml?branch=main&label=tests&style=flat-square" alt="Tests"></a>
   <a href="https://github.com/Dukotah/leadgen/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dukotah/leadgen/codeql.yml?branch=main&label=CodeQL&style=flat-square" alt="CodeQL"></a>
   <img src="https://img.shields.io/badge/API%20keys-none-28a745?style=flat-square" alt="No API keys">
+  <a href="docs/MCP.md"><img src="https://img.shields.io/badge/MCP-server-1f4e78?style=flat-square" alt="MCP server"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-1f4e78?style=flat-square" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/license-MIT-1f4e78?style=flat-square" alt="MIT License">
 </p>
@@ -39,6 +40,8 @@ account to get banned and no site terms to break.
   separate column, so nothing is silently lost).
 - **Keep what you find.** Every run is saved in a normal folder on your computer, with
   a history you can reopen, plus Excel, CSV, JSON and contact-card (.vcf) downloads.
+- **Let your AI agent do it.** An MCP server and a plain-Python toolkit expose the
+  same engine to Claude, Cursor, Codex and friends. See [For AI agents](#for-ai-agents).
 
 ---
 
@@ -75,7 +78,14 @@ The `leadgen` name on PyPI belongs to an unrelated project, so install from GitH
 shown. `leadgen-gui --browser` uses your web browser instead of a window, and
 `leadgen-gui --serve` runs headless.
 
-### 3. Docker
+### 3. For an AI agent
+
+```bash
+pipx install "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen"
+claude mcp add leadgen -- leadgen-mcp        # Claude Code; other clients in docs/MCP.md
+```
+
+### 4. Docker
 
 ```bash
 docker build -t leadgen https://github.com/Dukotah/leadgen.git
@@ -119,6 +129,38 @@ More detail: [`docs/GUI.md`](docs/GUI.md).
   probe (see below), and most home networks block that.
 - It is a **prospecting tool for your own outreach**. See
   [Use it responsibly](#use-it-responsibly).
+
+---
+
+## For AI agents
+
+Most people now ask an assistant to "find me plumbers in Austin without a website".
+Lead Engine gives the assistant a tool that does that properly: from open data, with
+no API keys, with the businesses qualified and the emails checked before anything
+reaches a CRM, and with every run saved where the person can find it.
+
+```bash
+pipx install "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen"
+claude mcp add leadgen -- leadgen-mcp
+```
+
+Claude Desktop, Cursor, Windsurf and Codex take the same server as
+`{"mcpServers": {"leadgen": {"command": "leadgen-mcp"}}}`. The tools:
+
+| Tool | Does |
+|---|---|
+| `find_leads` | Search an area for businesses with a real problem; returns scored, checked rows and the files written |
+| `score_businesses` | Audit, check and score a list the agent already has |
+| `audit_website` | One site: reachable, HTTPS, builder, owner, socials, hours, accessibility |
+| `verify_email` / `verify_emails` | Would this bounce or reach the wrong company? Offline rules, then DNS |
+| `check_sources`, `list_lead_types`, `list_sources`, `output_columns` | Discovery |
+| `list_runs`, `get_run`, `sample_run` | History (shared with the desktop app) and an offline test run |
+
+The same functions are plain Python (`from leadgen import agent`), so LangChain,
+the OpenAI Agents SDK or your own loop can call them without MCP, and
+`leadgen ... --print-json` prints leads as JSON for shell-tool agents. Setup for
+each client, the Python API and the rules the server follows:
+[`docs/MCP.md`](docs/MCP.md).
 
 ---
 
@@ -293,6 +335,7 @@ Full guidance, per-source licenses, and attribution notes: [`docs/RESPONSIBLE_US
 
 ## More docs
 
+- [`docs/MCP.md`](docs/MCP.md) — the MCP server and Python toolkit for AI agents
 - [`docs/GUI.md`](docs/GUI.md) — the app, step by step, and where everything is stored
 - [`docs/CRM_HANDOFF.md`](docs/CRM_HANDOFF.md) — the CSV contract: every column, how to dedupe, how to import
 - [`docs/COOKBOOK.md`](docs/COOKBOOK.md) — worked recipes, one per use case

@@ -7,11 +7,15 @@ It honors --quiet / --verbose verbosity and can tee progress lines to a file.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 
 
 def make_logger(
-    quiet: bool = False, verbose: bool = False, log_file: str | None = None
+    quiet: bool = False,
+    verbose: bool = False,
+    log_file: str | None = None,
+    to_stderr: bool = False,
 ) -> Callable[[str], None]:
     """Build a log callback.
 
@@ -19,6 +23,7 @@ def make_logger(
     verbose: print everything (default behavior is already verbose; this is
              accepted for explicitness and future-proofing).
     log_file: if set, also tee every line to this file (append mode, utf-8).
+    to_stderr: print to stderr instead of stdout (keeps stdout clean for JSON).
 
     The returned callable always writes to the log file (when given) even in
     quiet mode, so a quiet console run can still leave a full trace on disk.
@@ -36,7 +41,7 @@ def make_logger(
             except Exception:
                 pass
         if not quiet:
-            print(line)
+            print(line, file=sys.stderr if to_stderr else sys.stdout)
 
     # Expose the file handle so callers can close it if they want to.
     log.log_file_handle = fh  # type: ignore[attr-defined]

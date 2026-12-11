@@ -18,7 +18,8 @@ import leadgen.pipeline as pipeline  # noqa: E402
 import leadgen.sources as sources  # noqa: E402
 from leadgen import appdata  # noqa: E402
 from leadgen.gui import app as gui_app  # noqa: E402
-from leadgen.gui.app import create_app, parse_params, project, tier_counts  # noqa: E402
+from leadgen.gui.app import create_app  # noqa: E402
+from leadgen.runs import parse_params, project, tier_counts  # noqa: E402
 
 H = {"X-Leadgen": "1", "Content-Type": "application/json"}
 

@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leadgen"
-version = "1.2.0"
+version = "1.3.0"
 description = "A universal, key-free local-business lead-generation engine: collect → enrich → score → suppress → export, driven by swappable verticals."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Dukotah" }]
-keywords = ["lead-generation", "prospecting", "osm", "overture", "crm", "scraping"]
+keywords = ["lead-generation", "prospecting", "osm", "overture", "crm", "scraping", "mcp", "mcp-server", "ai-agents", "agent-tools"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -45,6 +45,11 @@ gui = [
     "flask>=3.1.3",
     "pywebview>=6.2.1",
 ]
+# The Model Context Protocol server, for AI agents (Claude, Cursor, Codex, ...).
+#   pip install "leadgen[mcp]"   then   leadgen-mcp
+mcp = [
+    "mcp>=2.0",
+]
 # Everything CI runs. Install with:  pip install -e ".[dev]"
 dev = [
     "pytest>=9.2.0",
@@ -53,6 +58,7 @@ dev = [
     "mypy>=2.4.1",
     "pre-commit>=4.6.2",
     "flask>=3.1.3",
+    "mcp>=2.0",
 ]
 
 [project.urls]
@@ -64,6 +70,7 @@ Changelog = "https://github.com/Dukotah/leadgen/blob/main/CHANGELOG.md"
 [project.scripts]
 leadgen = "leadgen.__main__:main"
 leadgen-gui = "leadgen.gui.launch:main"
+leadgen-mcp = "leadgen.mcp_server:main"
 
 [tool.pytest.ini_options]
 # `pytest` from the repo root runs the engine suite; the GUI end-to-end test is a

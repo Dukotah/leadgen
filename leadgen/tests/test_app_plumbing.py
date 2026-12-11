@@ -180,3 +180,32 @@ def test_the_gui_is_packaged_with_its_page():
     assert "index.html" in meta["tool"]["setuptools"]["package-data"]["leadgen.gui"]
     assert meta["project"]["scripts"]["leadgen-gui"] == "leadgen.gui.launch:main"
     assert (ROOT / "leadgen" / "gui" / "index.html").is_file()
+
+
+def test_release_notes_come_from_the_changelog(capsys):
+    import subprocess
+
+    out = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "release_notes.py"),
+            str(ROOT / "CHANGELOG.md"),
+            "v" + leadgen.__version__,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert out.returncode == 0, out.stderr
+    assert "### Added" in out.stdout and "SHA256SUMS" in out.stdout
+    assert "## [" not in out.stdout  # only this version's section
+    missing = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "release_notes.py"),
+            str(ROOT / "CHANGELOG.md"),
+            "v0.0.1",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert missing.returncode == 1

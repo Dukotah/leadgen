@@ -4,6 +4,33 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project aims for
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-11
+
+The "agents" release: the engine is now a tool an AI assistant can call.
+
+### Added
+- **MCP server** (`leadgen-mcp`, `leadgen mcp`, `python -m leadgen.mcp_server`;
+  `pip install "leadgen[mcp]"`). Thirteen tools over stdio: `find_leads`,
+  `score_businesses`, `audit_website`, `verify_email`, `verify_emails`,
+  `check_sources`, `list_lead_types`, `list_sources`, `output_columns`,
+  `list_runs`, `get_run`, `sample_run`, `about`. Structured JSON results, readable
+  error messages for bad input, server instructions that tell the model how to
+  use it well. Works in Claude Code, Claude Desktop, Cursor, Windsurf and Codex
+  (`docs/MCP.md`).
+- **Agent toolkit** (`leadgen/agent.py`): the same functions as plain Python with
+  JSON-safe arguments and results, for any framework. Runs save to the same
+  `Lead Engine` folder and history as the desktop app, so a person can open what an
+  agent found.
+- `--print-json`: the command line prints leads as a JSON array on stdout and
+  sends its log to stderr, for shell-tool agents and scripts.
+- `AGENTS.md`, `llms.txt` and a Claude Code skill (`.claude/skills/leadgen`).
+- Release notes are generated from this changelog.
+
+### Changed
+- One run, one code path: `leadgen/runs.py::execute_run` is now shared by the
+  desktop app, the command line and the agent toolkit (the GUI module shrank by
+  half). `parse_params`, `project` and `tier_counts` moved there.
+
 ## [1.2.0] - 2026-12-07
 
 The "personal tool" release: the desktop app is now a complete, safe, installable
@@ -211,7 +238,8 @@ The first release. A universal, **key-free** local-business lead engine.
   GUI end-to-end test. The repo ships **no scraped data** (enforced by
   `.gitignore`).
 
-[1.2.0]: https://github.com/Dukotah/leadgen/compare/v1.1.1...HEAD
+[1.3.0]: https://github.com/Dukotah/leadgen/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Dukotah/leadgen/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Dukotah/leadgen/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Dukotah/leadgen/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Dukotah/leadgen/releases/tag/v1.0.0

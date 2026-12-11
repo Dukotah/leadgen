@@ -50,7 +50,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,gui]" pyinstaller
+          pip install -e ".[dev,gui,mcp]" pyinstaller
 
       - name: Run the full offline test suite before packaging
         run: |
@@ -96,6 +96,16 @@ jobs:
         run: |
           sha256sum LeadEngine-* | tee SHA256SUMS.txt
 
+      - name: Check out the changelog
+        uses: actions/checkout@v7
+        with:
+          path: src
+
+      - name: Release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+        run: python src/scripts/release_notes.py src/CHANGELOG.md "$TAG" > RELEASE_NOTES.md && cat RELEASE_NOTES.md
+
       - name: Attest build provenance (SLSA)
         uses: actions/attest-build-provenance@v4
         with:
@@ -106,6 +116,7 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
           name: ${{ github.event.inputs.release_tag || github.ref_name }}
+          body_path: RELEASE_NOTES.md
           generate_release_notes: true
           files: |
             assets/LeadEngine-*
