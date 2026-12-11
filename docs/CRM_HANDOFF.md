@@ -32,6 +32,9 @@ blank when the fact is unknown. UTF-8, comma-delimited, header row.
 | `email_status` | `deliverable` (consumer mailbox provider, or SMTP accepted on a non-catch-all domain) · `risky` (catch-all domain, legacy freemail) · `unknown` (MX present, mailbox not probed — the normal MX-only verdict) · `rejected` (offline rule) · `unverified` (demo / gate skipped). `invalid` and `undeliverable` never appear here because those addresses are moved out. |
 | `email_reason` | Human explanation of the status. |
 | `email_rejected` | The address that was removed, so nothing is silently lost. |
+| `email_evidence` | `published` (the exact address is on the business's own live site) · `domain_published` (the site shows a different same-domain mailbox) · `consumer` (personal mailbox provider) · `not_published` · `site_dead` · `no_site`. Published + MX-valid is reported as `deliverable`. |
+| `email_evidence_detail` | Which page, or why not. |
+| `email_source_url` | The page the address was read from, when it came from the business's own site (blank when it came from the dataset). |
 | `Phone`, `Phone (E.164)` | As collected, and the validated `+1…` form for dialing. |
 | `State`, `Zip`, `Latitude`, `Longitude` | Location fields not every vertical shows in its sheet. |
 
@@ -49,7 +52,8 @@ blank when the fact is unknown. UTF-8, comma-delimited, header row.
 
 | Column | Meaning |
 |---|---|
-| `owner_name`, `Owner Title` | Decision-maker found on the homepage, when present. |
+| `owner_name`, `Owner Title` | Decision-maker found on the homepage or, with deep contacts on, a contact/about/team page. |
+| `owner_source_url` | The page the person was read from. |
 | `facebook`, `instagram`, `linkedin`, `twitter`, `youtube` | Social profile URLs linked from the site. |
 | `Hours` | Opening hours (JSON-LD or visible text). |
 | `Services`, `Service Descriptions` | Pipe-separated offerings and their one-line descriptions. |
@@ -57,6 +61,14 @@ blank when the fact is unknown. UTF-8, comma-delimited, header row.
 | `Photo URLs` | Up to five real content images (logos, icons and pixels excluded). |
 | `Founded Year`, `Team Size` | From "since 1998" / "est. 2004" phrasing and team pages. |
 | `Category (normalized)` | One clean bucket (`plumbing`, `cafe`, `dentist`, …) beside the raw `Category`. |
+
+## Email security (the website domain, from DNS)
+
+| Column | Meaning |
+|---|---|
+| `mail_finding` | `no_spf` · `dmarc_missing` · `dmarc_none` · `spf_soft` · `ok`. Blank when the business has no domain of its own. |
+| `mail_detail` | The finding in one plain sentence, safe to quote to the owner. |
+| `spf`, `dmarc` | The records as published (truncated). |
 
 ## Site audit
 

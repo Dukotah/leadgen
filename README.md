@@ -31,7 +31,7 @@ It runs entirely on your computer. Nothing is uploaded, nothing needs a login, a
 because it reads open datasets instead of scraping Google or Yelp, there is no
 account to get banned and no site terms to break.
 
-- **Pick a kind of lead** (no website, no booking, no online menu, and 15 more) and
+- **Pick a kind of lead** (no website, no booking, no online menu, spoofable email, and 16 more) and
   **a kind of business** (plumbers, dentists, hair salons, or anything you type).
 - **Or bring your own list.** Upload a spreadsheet and it audits each site, checks each
   email and scores the list.
@@ -153,6 +153,7 @@ Claude Desktop, Cursor, Windsurf and Codex take the same server as
 | `score_businesses` | Audit, check and score a list the agent already has |
 | `audit_website` | One site: reachable, HTTPS, builder, owner, socials, hours, accessibility |
 | `verify_email` / `verify_emails` | Would this bounce or reach the wrong company? Offline rules, then DNS |
+| `block_contacts` / `ledger_stats` | Never return these again; what the ledger remembers |
 | `check_sources`, `list_lead_types`, `list_sources`, `output_columns` | Discovery |
 | `list_runs`, `get_run`, `sample_run` | History (shared with the desktop app) and an offline test run |
 
@@ -173,6 +174,8 @@ python -m leadgen --vertical web_design --market austin_tx --category plumber el
 python -m leadgen --vertical web_design --market austin_tx --strict        # undeniable problems only
 python -m leadgen --vertical web_design --market austin_tx --no-qualify    # keep every business
 python -m leadgen --vertical web_design --market austin_tx --count         # size the pull first
+python -m leadgen --vertical web_design --market austin_tx --deep-contacts --exclude-seen
+python -m leadgen dnc add --csv unsubscribes.csv                      # never contact these again
 python -m leadgen --demo --out demo                                   # fully offline sample
 ```
 
@@ -211,7 +214,9 @@ key-less:
 | Check | What it does | Where |
 |---|---|---|
 | **Qualify gate** | Separates *undeniable* problems (no site, social-only, dead, HTTP-only, broken SSL) from *suspects* (no viewport tag, slow, DIY builder, stale footer) and drops clean sites. Suspects are kept but flagged `needs_render`. | `leadgen/qualify.py` |
-| **Email gate** | Never `.gov/.edu/.mil`. The address must belong to the business (its own domain or a personal mailbox), not the web agency or directory that published it. Then a DNS MX lookup drops domains that cannot receive mail. Rejects move to `email_rejected`; `email` only ever holds something you could send to. Optional SMTP mailbox probe. | `leadgen/email_rules.py`, `leadgen/deliverability.py` |
+| **Email gate** | Never `.gov/.edu/.mil`. The address must belong to the business (its own domain or a personal mailbox), not the web agency or directory that published it. Then a DNS MX lookup drops domains that cannot receive mail, and the business's own pages are checked for the address: published there and MX-valid is `deliverable`; on a dead site, `risky`. Rejects move to `email_rejected`; `email` only ever holds something you could send to. Optional SMTP mailbox probe. | `leadgen/email_rules.py`, `leadgen/deliverability.py`, `leadgen/presence.py` |
+| **Contacts and posture** | With *deep contacts* on, up to four contact / about / team pages per business are read for an owner and an address. Every website domain's SPF/DMARC records are read from DNS, so an IT or security pitch can open with a checkable fact. | `leadgen/contacts.py`, `leadgen/mail_security.py` |
+| **The ledger** | Every exported business is remembered; anyone you block (unsubscribed, bounced, do-not-call) is matched on id, name, email or phone and never returned again. | `leadgen/ledger.py` |
 | **Stable identity** | `id` is the source's durable key (Overture GERS id, OSM node/way, NPI number) namespaced by source, with a name+phone fallback; `fingerprint` is a content hash that survives re-runs. Dedupe on these, never on the name. | `leadgen/identity.py` |
 | **Extractors** | Owner / decision-maker, socials, hours, services, reviews, photos, founding year, team size and an accessibility score, all parsed from the one homepage the audit already fetched. Drop a file in `leadgen/extractors/` to add one. | `leadgen/extractors/` |
 | **Politeness and safety** | One homepage fetch per business, an identifiable user agent, robots.txt honoured, at most one request per second per host. Only public web addresses are ever fetched, including across redirects, so a crafted record cannot point the tool at your router. | `leadgen/robots.py`, `leadgen/net.py`, `leadgen/audit.py` |

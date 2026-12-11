@@ -14,6 +14,9 @@ If you were asked to *change* it:
   `leadgen/runs.py::execute_run`; the desktop app (`leadgen/gui/`), the agent toolkit
   (`leadgen/agent.py`) and the MCP server (`leadgen/mcp_server.py`) are thin layers
   over it. Add behaviour there, not in a front end.
+- The email gate is `leadgen/deliverability.py` + `leadgen/email_rules.py` +
+  `leadgen/presence.py`; contact pages are `leadgen/contacts.py`; SPF/DMARC is
+  `leadgen/mail_security.py`; the seen / do-not-contact ledger is `leadgen/ledger.py`.
 - Data sources live in `leadgen/sources.py` and `leadgen/extra_sources.py`; a source
   must need no API key and respect its licence. Kinds of lead are `leadgen/verticals/`
   (see `docs/ADD_A_VERTICAL.md`); homepage extractors are `leadgen/extractors/`.

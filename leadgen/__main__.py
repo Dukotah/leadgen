@@ -24,6 +24,8 @@ def main(argv=None) -> int:
         from .gui.launch import main as gui_main
 
         return gui_main(args_list[1:])
+    if args_list and args_list[0] == "dnc":
+        return _dnc_main(args_list[1:])
     if args_list and args_list[0] == "mcp":
         # `leadgen mcp [--data-dir DIR]`: serve the agent tools over MCP (stdio)
         from .mcp_server import main as mcp_main
@@ -141,6 +143,28 @@ def main(argv=None) -> int:
         "via config_override['weights']",
     )
     ap.add_argument(
+        "--deep-contacts",
+        action="store_true",
+        help="also fetch up to 4 contact/about/team pages per business that lacks an "
+        "email or an owner (slower, much better contacts)",
+    )
+    ap.add_argument(
+        "--no-mail-security",
+        action="store_true",
+        help="skip the SPF/DMARC posture check of each website domain (two DNS lookups)",
+    )
+    ap.add_argument(
+        "--exclude-seen",
+        action="store_true",
+        help="drop businesses exported by any earlier run (uses the ledger in your Lead "
+        "Engine folder) and record this run's results there",
+    )
+    ap.add_argument(
+        "--dnc",
+        metavar="FILE.csv",
+        help="block every email/phone/name in this CSV, permanently (do-not-contact), then run",
+    )
+    ap.add_argument(
         "--print-json",
         action="store_true",
         help="print the leads to stdout as a JSON array (display columns only) and send "
@@ -225,6 +249,27 @@ def main(argv=None) -> int:
         quiet=args.quiet, verbose=args.verbose, log_file=args.log_file, to_stderr=args.print_json
     )
 
+    # The contact ledger lives with the desktop app's data; the CLI touches it only
+    # when asked (--exclude-seen / --dnc), so a plain run leaves no trace there.
+    exclude_fn = None
+    ws = None
+    if args.exclude_seen or args.dnc:
+        from .ledger import BLOCK_REASONS
+        from .runs import Workspace
+
+        ws = Workspace.open()
+        if args.dnc:
+            n = ws.ledger.block_csv(args.dnc, reason="do_not_call")
+            log(f"Added {n} do-not-contact entries to {ws.ledger.path}")
+
+        def exclude_fn(rec: dict) -> str | None:
+            reasons = ws.ledger.reasons_for(rec)
+            if set(reasons) & BLOCK_REASONS:
+                return "blocked (do not contact)"
+            if args.exclude_seen and "seen" in reasons:
+                return "seen in a past run"
+            return None
+
     # --count / --dry-run: collect + dedupe only. We disable enrichment and pass
     # no out_stem so nothing is written; run_pipeline still scores, but the cost
     # we care about (per-site enrichment + export) is skipped. We then report a
@@ -281,6 +326,9 @@ def main(argv=None) -> int:
         categories=categories,
         qualify=not args.no_qualify,
         qualify_strict=args.strict,
+        deep_contacts=args.deep_contacts,
+        mail_security=not args.no_mail_security,
+        exclude_fn=exclude_fn,
         verify_emails=not args.no_verify_emails,
         smtp_probe=args.smtp_probe,
         out_stem=args.out or f"{vertical_key}_{market}",
@@ -310,6 +358,9 @@ def main(argv=None) -> int:
         if "per-tier" in args.format:
             for t, p in exporters.write_per_tier(leads, cols, stem).items():
                 print(f"  -> tier {t}: {p}")
+
+    if ws is not None and args.exclude_seen and not args.demo:
+        ws.ledger.record_seen(leads, note="cli run")
 
     if args.print_json:
         import json
@@ -352,3 +403,41 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def _dnc_main(argv: list[str]) -> int:
+    """`leadgen dnc`: manage the do-not-contact ledger in your Lead Engine folder."""
+    from .ledger import BLOCK_REASONS
+    from .runs import Workspace
+
+    enable_utf8()
+    ap = argparse.ArgumentParser(prog="leadgen dnc", description="Do-not-contact ledger")
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    add = sp.add_parser("add", help="block emails, phones or names")
+    add.add_argument("--emails", nargs="*", default=[], help="addresses to block")
+    add.add_argument("--phones", nargs="*", default=[], help="phone numbers to block")
+    add.add_argument("--names", nargs="*", default=[], help="business names to block")
+    add.add_argument("--csv", help="a CSV whose email/phone/name columns are all blocked")
+    add.add_argument("--reason", default="blocked", choices=sorted(BLOCK_REASONS))
+    sp.add_parser("stats", help="how many entries the ledger holds")
+    clear = sp.add_parser("clear", help="forget entries")
+    clear.add_argument("--reason", help="only entries with this reason (e.g. seen); default all")
+    sp.add_parser("export", help="print the ledger as JSON")
+    args = ap.parse_args(argv)
+    ws = Workspace.open()
+    if args.cmd == "add":
+        n = ws.ledger.block(
+            emails=args.emails, phones=args.phones, names=args.names, reason=args.reason
+        )
+        if args.csv:
+            n += ws.ledger.block_csv(args.csv, reason=args.reason)
+        print(f"Added {n} entries to {ws.ledger.path}")
+    elif args.cmd == "stats":
+        import json
+
+        print(json.dumps({"path": ws.ledger.path, **ws.ledger.stats()}, indent=2))
+    elif args.cmd == "clear":
+        print(f"Removed {ws.ledger.clear(args.reason)} entries")
+    elif args.cmd == "export":
+        print(ws.ledger.export_json())
+    return 0

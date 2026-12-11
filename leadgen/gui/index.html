@@ -278,6 +278,16 @@ a.dl.sec{background:var(--panel);color:var(--accent);border:1.5px solid var(--fi
         <div class="hint">Drops addresses that would bounce or belong to someone else. Free: it only uses a DNS lookup.</div>
       </div>
     </div>
+    <div class="row" style="margin-top:6px">
+      <div>
+        <label class="fld"><input type="checkbox" id="deep_contacts" style="width:auto"> Look harder for a person and an email</label>
+        <div class="hint">Also reads up to four contact / about / team pages per business that lacks one. Slower, finds many more owners and addresses.</div>
+      </div>
+      <div>
+        <label class="fld"><input type="checkbox" id="exclude_seen" style="width:auto"> Skip businesses from my past runs</label>
+        <div class="hint">Uses the ledger in your Lead Engine folder. Blocked contacts (do-not-contact) are always skipped.</div>
+      </div>
+    </div>
   </details>
 
   <div class="btnrow">
@@ -458,6 +468,8 @@ function baseBody(){
     limit:+document.getElementById("limit").value||0,
     quality:document.getElementById("quality").value,
     verify_emails:document.getElementById("verify_emails").checked,
+    deep_contacts:document.getElementById("deep_contacts").checked,
+    exclude_seen:document.getElementById("exclude_seen").checked,
     contact:settings.ua||"",
     competitor_urls:document.getElementById("competitor_urls").value,
     crm_csv:crmText, own_list:ownListText,
@@ -599,6 +611,10 @@ const PILLS={
                 rejected:["bad","email removed"],undeliverable:["bad","email removed"],
                 invalid:["bad","email removed"],unverified:["mute","not checked"]},
   confidence:{undeniable:["ok","clear problem"],provisional:["warn","likely"],none:["mute","none"]},
+  email_evidence:{published:["ok","on their site"],domain_published:["warn","domain only"],consumer:["mute","personal mailbox"],
+                  not_published:["warn","not on site"],site_dead:["bad","site dead"],no_site:["mute","no site"]},
+  mail_finding:{no_spf:["bad","no SPF"],dmarc_missing:["bad","no DMARC"],dmarc_none:["warn","DMARC off"],
+                spf_soft:["warn","SPF soft"],ok:["ok","protected"]},
 };
 
 // ── Per-lead tagging (contacted / not-interested), persisted in localStorage. ──
@@ -673,7 +689,7 @@ function cellHTML(r, key){
     return `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(shown.length>38?shown.slice(0,37)+"…":shown)}</a>`;
   }
   if(PILLS[key] && PILLS[key][v]){
-    const why=key==="email_status" ? (r.email_reason||"") : "";
+    const why=key==="email_status" ? (r.email_reason||"") : key==="email_evidence" ? (r.email_evidence_detail||"") : key==="mail_finding" ? (r.mail_detail||"") : "";
     return `<span class="pill ${PILLS[key][v][0]}"${why?` title="${esc(why)}"`:""}>${esc(PILLS[key][v][1])}</span>`;
   }
   return esc(v);

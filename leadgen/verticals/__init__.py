@@ -9,6 +9,7 @@ from . import (
     booking_gap,  # noqa: F401  (registers "booking_gap")
     directory_only,  # noqa: F401  (registers "directory_only")
     ecommerce_ready,  # noqa: F401  (registers "ecommerce_ready")
+    email_security,  # noqa: F401  (registers "email_security")
     fitness_wellness,  # noqa: F401  (registers "fitness_wellness")
     healthcare_web,  # noqa: F401  (registers "healthcare_web")
     home_services,  # noqa: F401  (registers "home_services")

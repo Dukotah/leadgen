@@ -32,7 +32,7 @@ import threading
 from collections.abc import Iterable
 from typing import Any
 
-from . import all_verticals, audit
+from . import all_verticals, audit, contacts, mail_security
 from . import categories as cats
 from ._version import __version__
 from .deliverability import smtp_probe_configured
@@ -160,6 +160,10 @@ def output_columns() -> dict[str, Any]:
         "email_status": "deliverable | risky | unknown (MX ok, mailbox not probed) | rejected | unverified",
         "email_reason": "Why email_status is what it is.",
         "email_rejected": "An address that was removed (would bounce or belongs to another company).",
+        "email_evidence": "published (exact address on their own site) | domain_published | consumer | not_published | site_dead | no_site",
+        "email_source_url": "The page the address was read from, when it came from the business's site.",
+        "owner_source_url": "The page the owner/decision-maker was read from.",
+        "mail_finding": "Website domain's email security: no_spf | dmarc_missing | dmarc_none | spf_soft | ok",
         "qualified": "yes for every returned row; no only when quality='all'.",
         "qualify_reason": "The problem that qualified the business.",
         "confidence": "undeniable | provisional | none",
@@ -186,6 +190,8 @@ def find_leads(
     limit: int | None = None,
     exclude_names: list[str] | str | None = None,
     contact: str = "",
+    deep_contacts: bool = False,
+    exclude_seen: bool = False,
 ) -> dict[str, Any]:
     """Search an area for businesses that need help and return scored, checked leads.
 
@@ -196,6 +202,10 @@ def find_leads(
     how many websites to visit (each visit takes a second or two; keep it modest).
     quality: balanced | strict | all. exclude_names: business names already in
     your CRM to drop. contact: your email or site, sent in the User-Agent.
+    deep_contacts: also read up to four contact/about/team pages per business
+    that lacks an email or owner (slower; finds many more people and addresses).
+    exclude_seen: drop businesses any earlier run already returned (the ledger).
+    Blocked contacts (see block_contacts) are always dropped.
 
     A typical call with the defaults takes 30 seconds to 2 minutes, mostly waiting
     on public data servers. Everything is saved to the Lead Engine folder.
@@ -220,6 +230,8 @@ def find_leads(
             "verify_emails": verify_emails,
             "contact": contact,
             "crm_csv": "Company\n" + "\n".join(_list_arg(exclude_names)) if exclude_names else "",
+            "deep_contacts": deep_contacts,
+            "exclude_seen": exclude_seen,
         }
     )
     log: list[str] = []
@@ -237,6 +249,7 @@ def score_businesses(
     quality: str = "balanced",
     max_leads: int = 200,
     contact: str = "",
+    deep_contacts: bool = False,
 ) -> dict[str, Any]:
     """Audit, check and score a list of businesses you already have.
 
@@ -270,6 +283,7 @@ def score_businesses(
             "quality": quality,
             "verify_emails": verify_emails,
             "contact": contact,
+            "deep_contacts": deep_contacts,
         }
     )
     log: list[str] = []
@@ -281,11 +295,13 @@ def score_businesses(
 
 
 # ───────────────────────────── single-item tools ─────────────────────────────
-def audit_website(url: str, contact: str = "") -> dict[str, Any]:
+def audit_website(url: str, contact: str = "", deep_contacts: bool = False) -> dict[str, Any]:
     """Fetch one business website (politely, once) and report what it reveals:
-    reachable, HTTPS, mobile viewport, load time, site builder, plus everything the
-    extractors find (owner, socials, hours, services, reviews, founding year,
-    accessibility score). Only public web addresses are fetched."""
+    reachable, HTTPS, mobile viewport, load time, site builder, the domain's
+    SPF/DMARC email-security posture, plus everything the extractors find (owner,
+    socials, hours, services, reviews, founding year, accessibility score).
+    deep_contacts=True also reads up to four contact/about/team pages for an owner
+    and an email. Only public web addresses are fetched."""
     url = (url or "").strip()
     if not url:
         raise ValueError("url is required")
@@ -293,6 +309,14 @@ def audit_website(url: str, contact: str = "") -> dict[str, Any]:
     a = audit.audit_website(url)
     rec: dict[str, Any] = {"website": url, "audit": a}
     run_extractors(rec, build_ctx(rec))
+    if deep_contacts and a.get("reachable"):
+        found = contacts.crawl(url, a.get("html") or "")
+        for k, v in found.as_fields().items():
+            rec.setdefault(k, v)
+        if found.emails and not rec.get("email"):
+            rec["email"], rec["email_source_url"] = found.emails[0], found.email_source
+        rec["contact_pages_read"] = len(found.pages)
+    rec.update(mail_security.check_lead(rec))
     facts = {k: jsonable(v) for k, v in rec.items() if k not in ("audit", "website")}
     return {
         "ok": True,
@@ -346,6 +370,29 @@ def verify_emails(items: list[dict[str, str] | str], smtp_probe: bool = False) -
         else:
             results.append(verify_email(str(it), "", smtp_probe))
     return {"ok": True, "results": results, "sendable": sum(1 for r in results if r["sendable"])}
+
+
+def block_contacts(
+    emails: list[str] | str | None = None,
+    phones: list[str] | str | None = None,
+    names: list[str] | str | None = None,
+    reason: str = "blocked",
+) -> dict[str, Any]:
+    """Never return these again: add emails, phone numbers or business names to the
+    do-not-contact ledger (reason: blocked | unsubscribed | bounced | complained |
+    do_not_call). Every later search and scoring run drops any business matching
+    ANY of them, even under a different name. Permanent until cleared by the person."""
+    e, p, n = _list_arg(emails), _list_arg(phones), _list_arg(names)
+    if not (e or p or n):
+        raise ValueError("give at least one email, phone or name to block")
+    added = _workspace().ledger.block(emails=e, phones=p, names=n, reason=reason)
+    return {"ok": True, "added": added, "reason": reason, "ledger": _workspace().ledger.stats()}
+
+
+def ledger_stats() -> dict[str, Any]:
+    """How many businesses past runs have returned (seen) and how many contacts are
+    blocked, from the ledger in the Lead Engine folder."""
+    return {"ok": True, "path": _workspace().ledger.path, **_workspace().ledger.stats()}
 
 
 def check_sources() -> dict[str, Any]:
@@ -425,6 +472,8 @@ TOOLS = (
     audit_website,
     verify_email,
     verify_emails,
+    block_contacts,
+    ledger_stats,
     check_sources,
     list_lead_types,
     list_sources,

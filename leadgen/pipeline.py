@@ -7,9 +7,13 @@ from __future__ import annotations
 
 import re
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import categories as _categories
+from . import contacts, presence
+from . import mail_security as mail_security_mod
+from .audit import is_weak_url
 from .export import write_outputs
 from .extractors import build_ctx, run_extractors
 from .geo import resolve_market
@@ -121,6 +125,9 @@ def run_pipeline(
     smtp_probe: bool = False,
     categories: list[str] | str | None = None,
     cancel: threading.Event | None = None,
+    deep_contacts: bool = False,
+    mail_security: bool = True,
+    exclude_fn: Callable[[dict], str | None] | None = None,
     log=print,
 ) -> list[dict]:
     """Run the full pipeline for one vertical in one market.
@@ -154,6 +161,13 @@ def run_pipeline(
              None / empty = whatever the vertical targets. See leadgen/categories.py.
     cancel: a threading.Event; set it to stop the run at the next safe point
              (between sources and stages). run_pipeline then raises RunCancelled.
+    deep_contacts: also fetch up to four contact/about/team pages per business
+             that lacks an email or an owner (politely, same host only), and use
+             them as evidence for the email gate. Slower; much better contacts.
+    mail_security: read the website domain's SPF/DMARC posture from DNS (two TXT
+             lookups per domain, nothing sent). On by default; cheap.
+    exclude_fn: called with each record after dedupe; return a short reason to
+             drop it (the contact ledger uses this: "blocked", "seen") or None.
     Returns the scored, sorted list of lead dicts. Output file paths, when written,
     are available via last_outputs().
     """
@@ -290,6 +304,20 @@ def run_pipeline(
         log(f"Business-type filter ({', '.join(wanted)}): kept {len(leads)} of {before}")
     _check_cancel()
 
+    # 1-. the contact ledger (blocked / already seen) and any caller rule
+    if exclude_fn is not None:
+        tally_x: dict[str, int] = {}
+        kept_x: list[dict] = []
+        for r in leads:
+            why = exclude_fn(r)
+            if why:
+                tally_x[why] = tally_x.get(why, 0) + 1
+            else:
+                kept_x.append(r)
+        if tally_x:
+            log("  excluded " + ", ".join(f"{v} {k}" for k, v in sorted(tally_x.items())))
+        leads = kept_x
+
     # 1a. drop businesses already in the user's CRM (never hand back a dupe)
     if exclude_names:
         before = len(leads)
@@ -317,11 +345,35 @@ def run_pipeline(
     def _enrich_one(r: dict, ectx: dict) -> dict:
         if cancel is not None and cancel.is_set():
             return r
+        had_email = bool((r.get("email") or "").strip())
         vertical.enrich_fn(r, ectx)  # type: ignore[misc]
         try:
             run_extractors(r, build_ctx(r, config=cfg), log=log)
         except Exception as e:  # registry-level safety net
             log(f"    extractors failed for {r.get('name') or '(unnamed)'}: {e}")
+        if not had_email and (r.get("email") or "").strip():
+            r["email_source_url"] = r.get("website") or ""
+        audit_d = r.get("audit") or {}
+        site = (r.get("website") or "").strip()
+        real_site = bool(site) and not is_weak_url(site)[0]
+        if deep_contacts and real_site and audit_d.get("reachable") and not demo:
+            if not (r.get("email") or "").strip() or not r.get("owner_name"):
+                try:
+                    found = contacts.crawl(site, audit_d.get("html") or "")
+                    r["_pages"] = found.pages
+                    for k, v in found.as_fields().items():
+                        if not r.get(k):
+                            r[k] = v
+                    if not (r.get("email") or "").strip() and found.emails:
+                        r["email"] = found.emails[0]
+                        r["email_source_url"] = found.email_source
+                except Exception as e:
+                    log(f"    contact pages failed for {r.get('name') or '(unnamed)'}: {e}")
+        if mail_security and real_site and not demo:
+            try:
+                r.update(mail_security_mod.check_lead(r))
+            except Exception as e:
+                log(f"    mail security check failed for {r.get('name') or '(unnamed)'}: {e}")
         return r
 
     if enrich and vertical.enrich_fn and demo:
@@ -368,6 +420,8 @@ def run_pipeline(
             if (r.get("email") or "").strip():
                 r["email_status"] = "unverified"
                 r["email_reason"] = "demo mode: no network"
+    for r in leads:
+        r.pop("_pages", None)  # crawled contact pages served their purpose
 
     # 4. SCORE (+ apply suppression flag) + opener + flat CRM columns
     from .quality import normalize_category
@@ -481,6 +535,27 @@ def _verify_emails(leads: list[dict], *, smtp_probe: bool, log=print) -> None:
             return
         v = verify_email(email, do_smtp=smtp_probe)
         r["email_status"], r["email_reason"] = v.status, v.reason
+        # Free evidence from the business's own site (homepage + any contact pages).
+        audit_d = r.get("audit") or {}
+        pages = dict(r.get("_pages") or {})
+        if audit_d.get("html"):
+            pages = {
+                audit_d.get("final_url") or r.get("website") or "homepage": audit_d["html"],
+                **pages,
+            }
+        evidence, detail = presence.assess(
+            email,
+            r.get("website") or "",
+            pages,
+            reachable=audit_d.get("reachable") if audit_d else None,
+        )
+        r["email_evidence"], r["email_evidence_detail"] = evidence, detail
+        if evidence == presence.PUBLISHED and v.status in ("unknown", "risky"):
+            r["email_status"] = "deliverable"
+            r["email_reason"] = f"published on the business's own site; {v.reason}"
+        elif evidence == presence.SITE_DEAD and v.status == "unknown":
+            r["email_status"] = "risky"
+            r["email_reason"] = f"the business's site is dead; {v.reason}"
         if v.status in ("invalid", "undeliverable"):
             r["email_rejected"], r["email"] = email, ""
 

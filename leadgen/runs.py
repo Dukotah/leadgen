@@ -23,6 +23,7 @@ from . import appdata, audit, exporters
 from . import categories as cats
 from .diagnostics import explain_empty_result
 from .export import enriched_columns
+from .ledger import BLOCK_REASONS, Ledger
 from .net import is_public_url
 from .pipeline import last_outputs, load_crm_names, run_pipeline
 from .store import RunStore
@@ -57,6 +58,14 @@ DISPLAY_TITLES = {
     "email_status": "Email check",
     "email_reason": "Email check detail",
     "email_rejected": "Removed email",
+    "email_evidence": "Email evidence",
+    "email_evidence_detail": "Email evidence detail",
+    "email_source_url": "Email found on",
+    "owner_source_url": "Owner found on",
+    "mail_finding": "Email security",
+    "mail_detail": "Email security detail",
+    "spf": "SPF",
+    "dmarc": "DMARC",
     "qualified": "Qualified",
     "qualify_reason": "Why it qualified",
     "owner_name": "Owner",
@@ -168,6 +177,10 @@ def parse_params(raw: object) -> dict:
         "limit": clamp_int(raw.get("limit"), 0, 0, 50000) or None,
         "quality": quality,
         "verify_emails": bool(raw.get("verify_emails", True)),
+        "deep_contacts": bool(raw.get("deep_contacts", False)),
+        "mail_security": bool(raw.get("mail_security", True)),
+        "exclude_seen": bool(raw.get("exclude_seen", False)),
+        "dnc_csv": str(raw.get("dnc_csv") or "")[:MAX_UPLOAD_CHARS],
         "contact": str(raw.get("contact") or "")[:120],
         "competitor_urls": urls,
         "crm_csv": str(raw.get("crm_csv") or "")[:MAX_UPLOAD_CHARS],
@@ -184,6 +197,7 @@ class Workspace:
     exports: Path
     uploads: Path
     store: RunStore
+    ledger: Ledger
 
     @classmethod
     def open(cls, data_dir: str | Path | None = None) -> Workspace:
@@ -195,6 +209,7 @@ class Workspace:
             exports=appdata.exports_dir(root),
             uploads=uploads,
             store=RunStore(appdata.history_path(root)),
+            ledger=Ledger(root / "ledger.sqlite"),
         )
 
     def safe_export_path(self, name: object) -> Path | None:
@@ -281,6 +296,19 @@ def execute_run(
             market = market or "(your list)"
             log("Scoring your own list instead of searching an area.")
 
+        if params.get("dnc_csv", "").strip():
+            n = ws.ledger.block_csv(params["dnc_csv"], is_text=True, reason="do_not_call")
+            log(f"Added {n} do-not-contact entries to the ledger.")
+        exclude_seen = bool(params.get("exclude_seen"))
+
+        def exclude_fn(rec: dict) -> str | None:
+            reasons = ws.ledger.reasons_for(rec)
+            if set(reasons) & BLOCK_REASONS:
+                return "blocked (do not contact)"
+            if exclude_seen and "seen" in reasons:
+                return "seen in a past run"
+            return None
+
         exclude = None
         if params.get("crm_csv"):
             exclude = load_crm_names(params["crm_csv"], is_text=True)
@@ -310,6 +338,9 @@ def execute_run(
             qualify=params.get("quality", "balanced") != "all",
             qualify_strict=params.get("quality") == "strict",
             verify_emails=params.get("verify_emails", True),
+            deep_contacts=params.get("deep_contacts", False),
+            mail_security=params.get("mail_security", True),
+            exclude_fn=None if demo else exclude_fn,
             cancel=cancel,
             log=log,
         )
@@ -359,6 +390,8 @@ def execute_run(
             "demo": demo,
         }
         result.run_id = ws.store.save_run(meta, rows)
+        if not demo:
+            ws.ledger.record_seen(rows, note=f"run {result.run_id}")
         for old in ws.store.prune(KEEP_RUNS):
             ws.delete_files(old.get("files") or {})
         log(f"Done. {len(leads)} leads. Saved to {ws.exports}")

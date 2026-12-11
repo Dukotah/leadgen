@@ -64,6 +64,13 @@ Options (for `leadgen-gui`, and for the downloaded app when started from a termi
   ones; *Strict* keeps only problems it can prove from a quick look; *Keep everything*
   turns the filter off.
 - **Check that emails can receive mail.** On by default; see below.
+- **Look harder for a person and an email.** Reads up to four contact / about /
+  team pages for each business that lacks an email or an owner. Slower, and finds
+  many more of both. The page each was found on is in the downloads.
+- **Skip businesses from my past runs.** Uses the ledger in your Lead Engine folder
+  (`ledger.sqlite`). Contacts you have blocked are always skipped, whatever this
+  box says; block them from the command line with `leadgen dnc add --emails …`
+  or `leadgen dnc add --csv unsubscribes.csv`.
 
 ### Settings
 
@@ -78,6 +85,8 @@ computer only.
 - **Tier.** 🟢 *Call first* are clear problems (no website, only a social page, a
   dead or insecure site). 🟡 *Worth a call* are likely problems that a quick look in
   a browser should confirm. 🔴 *Lower priority* are weak fits.
+- **Email evidence.** *on their site* means the business publishes that exact address on its own website today, the strongest free sign it is alive. *domain only* means the site shows a different mailbox on that domain. *site dead* means the site is gone, which is also how dead mailboxes look.
+- **Email security** (in the column picker). Whether the website domain publishes SPF and DMARC, read from DNS. *no SPF* / *no DMARC* means anyone could send mail as that business; an honest opener for IT services.
 - **Email check.** *email removed* means the address would bounce or belongs to another company (hover for the reason; it is kept in the downloads' `email_rejected` column). *verified* means the address was positively confirmed; *domain ok*
   means the domain can receive mail but the mailbox was not tested; *risky* means the
   domain accepts anything or is a free provider with many dead inboxes; *not checked*

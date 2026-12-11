@@ -4,6 +4,46 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project aims for
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-11
+
+The "in-house" release: four upgrades that ran in a private fork for months,
+rewritten for the public tool. Still free, still no API keys.
+
+### Added
+- **Email evidence from the business's own site.** The email gate now checks
+  whether the exact address is published on pages the pipeline already fetched
+  (plain or lightly obfuscated: "name [at] domain"). An address that is both
+  MX-valid and published becomes `deliverable`; an own-domain address on a dead
+  or parked site becomes `risky`. New columns `email_evidence` (published |
+  domain_published | consumer | not_published | site_dead | no_site),
+  `email_evidence_detail` and `email_source_url`. (`leadgen/presence.py`)
+- **Look harder for a person and an email.** `--deep-contacts` (app checkbox,
+  agent `deep_contacts`) reads up to four contact / about / team pages per
+  business that lacks an email or an owner, politely (same host only, robots,
+  pacing, public addresses), and runs the same extractors over them. New column
+  `owner_source_url`. (`leadgen/contacts.py`)
+- **Email-security posture.** Every real website domain's SPF and DMARC records
+  are read from DNS (two TXT lookups, nothing sent): `mail_finding` (no_spf |
+  dmarc_missing | dmarc_none | spf_soft | ok), `mail_detail`, `spf`, `dmarc`.
+  `--no-mail-security` turns it off. (`leadgen/mail_security.py`)
+- **New kind of lead: `email_security`.** Businesses anyone could send mail as:
+  an honest, checkable opener for IT and security services. 20 verticals now.
+- **The contact ledger.** A SQLite file in your Lead Engine folder remembers
+  every business a run exported (`seen`) and every email, phone or name you
+  block (`unsubscribed`, `bounced`, `complained`, `do_not_call`, `blocked`). A
+  lead matches on ANY identity, so an unsubscribed address is caught even under
+  a different business name. Blocked contacts are always dropped; `--exclude-seen`
+  (app checkbox, agent `exclude_seen`) also drops past results. `--dnc FILE.csv`
+  blocks everything in a CSV; `leadgen dnc add|stats|clear|export` manages it;
+  agents get `block_contacts` and `ledger_stats`. (`leadgen/ledger.py`)
+- `audit_website` (agent/MCP) now reports the mail posture and takes `deep_contacts`.
+
+### Not brought over, on purpose
+Paid email-verifier integrations, the SMTP mailbox probe of consumer providers,
+the Microsoft login probe, sending/canary plumbing and anything tied to one
+company's CRM. They need API keys, send traffic to providers who did not ask for
+it, or are not a prospecting tool's business.
+
 ## [1.3.0] - 2026-12-11
 
 The "agents" release: the engine is now a tool an AI assistant can call.
@@ -238,7 +278,8 @@ The first release. A universal, **key-free** local-business lead engine.
   GUI end-to-end test. The repo ships **no scraped data** (enforced by
   `.gitignore`).
 
-[1.3.0]: https://github.com/Dukotah/leadgen/compare/v1.2.0...HEAD
+[1.4.0]: https://github.com/Dukotah/leadgen/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Dukotah/leadgen/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Dukotah/leadgen/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Dukotah/leadgen/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Dukotah/leadgen/compare/v1.0.0...v1.1.0

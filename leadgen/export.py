@@ -23,6 +23,9 @@ ENRICHED_COLUMNS: list[tuple[str, str]] = [
     ("email_status", "email_status"),
     ("email_reason", "email_reason"),
     ("email_rejected", "email_rejected"),
+    ("email_evidence", "email_evidence"),
+    ("email_evidence_detail", "email_evidence_detail"),
+    ("email_source_url", "email_source_url"),
     ("Phone (E.164)", "phone_e164"),
     ("State", "state"),
     ("Zip", "zip"),
@@ -36,6 +39,7 @@ ENRICHED_COLUMNS: list[tuple[str, str]] = [
     # --- people ---
     ("owner_name", "owner_name"),
     ("Owner Title", "owner_title"),
+    ("owner_source_url", "owner_source_url"),
     # --- socials ---
     ("facebook", "facebook"),
     ("instagram", "instagram"),
@@ -59,6 +63,11 @@ ENRICHED_COLUMNS: list[tuple[str, str]] = [
     ("mobile_friendly", "mobile_friendly"),
     ("site_platform", "site_platform"),
     ("load_ms", "load_ms"),
+    # --- email authentication posture of the website domain (DNS) ---
+    ("mail_finding", "mail_finding"),
+    ("mail_detail", "mail_detail"),
+    ("spf", "spf"),
+    ("dmarc", "dmarc"),
     # --- accessibility signal ---
     ("a11y_score", "a11y_score"),
     ("a11y_violations", "a11y_violations"),

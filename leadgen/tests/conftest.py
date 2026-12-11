@@ -7,7 +7,7 @@ Tests that exercise them explicitly re-enable what they need.
 
 import pytest
 
-from leadgen import audit, net, robots
+from leadgen import audit, mail_security, net, robots
 
 
 @pytest.fixture(autouse=True)
@@ -17,4 +17,7 @@ def _fast_polite_layer(monkeypatch):
     # No real DNS in unit tests: an unresolvable name is treated as public (see net.is_public_host).
     monkeypatch.setattr(net, "_resolve", lambda host: [])
     net.clear_host_cache()
+    # SPF/DMARC lookups are DNS; in tests every domain simply has no records.
+    monkeypatch.setattr(mail_security, "_txt", lambda name, timeout=5.0: [])
+    mail_security.clear_cache()
     yield

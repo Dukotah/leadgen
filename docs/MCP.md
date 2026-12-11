@@ -55,10 +55,11 @@ CSV."* The agent calls `find_leads`, gets scored rows back, and the files are in
 
 | Tool | What it does | Typical time |
 |---|---|---|
-| `find_leads(market, lead_type, business_types, sources, max_leads, enrich_cap, quality, verify_emails, limit, exclude_names, contact)` | Search an area. Returns scored, checked rows plus the paths of the CSV/XLSX/JSON/VCF written. | 30 s to 2 min |
+| `find_leads(market, lead_type, business_types, sources, max_leads, enrich_cap, quality, verify_emails, limit, exclude_names, contact, deep_contacts, exclude_seen)` | Search an area. Returns scored, checked rows plus the paths of the CSV/XLSX/JSON/VCF written. `deep_contacts` reads contact/about/team pages for owners and emails; `exclude_seen` drops businesses earlier runs returned. | 30 s to 2 min (longer with deep contacts) |
 | `score_businesses(businesses, lead_type, verify_emails, enrich, quality, max_leads)` | Audit, check and score a list the agent already has (dicts with name, website, phone, email, ...). | seconds per business |
-| `audit_website(url)` | One site: reachable, HTTPS, mobile, load time, builder, plus owner, socials, hours, services, reviews, founding year, accessibility score. | 1 to 5 s |
+| `audit_website(url, deep_contacts)` | One site: reachable, HTTPS, mobile, load time, builder, the domain's SPF/DMARC posture, plus owner, socials, hours, services, reviews, founding year, accessibility score. | 1 to 5 s |
 | `verify_email(email, website)` / `verify_emails(items)` | Offline rules (never .gov/.edu/.mil; must belong to the business) then a DNS MX lookup. No paid verifier. | under 1 s each |
+| `block_contacts(emails, phones, names, reason)` / `ledger_stats()` | Never return these again (unsubscribed, bounced, do-not-call), and the ledger's counts. Blocked contacts are dropped from every later run under any name. | instant |
 | `check_sources()` | Which data sources answer right now, in plain words. | 5 to 15 s |
 | `list_lead_types()`, `list_sources()`, `output_columns()`, `about()` | Discovery: the kinds of lead, the sources, the column dictionary, the version. | instant |
 | `list_runs(limit)`, `get_run(run_id, max_leads)` | Past runs, shared with the desktop app's history. | instant |
@@ -71,7 +72,8 @@ to the files.
 
 What the rows mean, column by column: [CRM_HANDOFF.md](CRM_HANDOFF.md). In short:
 `tier` A/B/C, `confidence` undeniable/provisional, `email` only ever holds an
-address that passed the checks, `email_status` says how much was proven, and `id`
+address that passed the checks, `email_status` says how much was proven,
+`email_evidence` says whether the business publishes the address itself, and `id`
 is the key to dedupe on.
 
 ## Without MCP: the same functions from Python
