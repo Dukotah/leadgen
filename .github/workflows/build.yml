@@ -130,4 +130,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
-        run: gh workflow run publish.yml --ref main -f "tag=$TAG"
+        run: gh workflow run publish.yml -R "${{ github.repository }}" --ref main -f "tag=$TAG"
