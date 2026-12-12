@@ -205,7 +205,7 @@ python -m leadgen --vertical my_vertical --market "Denver, Colorado"
   `suppression_fn`, the record shape, and offline testing — is in
   **[`docs/ADD_A_VERTICAL.md`](ADD_A_VERTICAL.md)**.
 - The reference implementation is
-  [`leadgen/verticals/web_design.py`](../leadgen/verticals/web_design.py).
+  [`leadgen/verticals/web_design.py`](https://github.com/Dukotah/leadgen/blob/main/leadgen/verticals/web_design.py).
 
 ---
 

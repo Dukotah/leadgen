@@ -7,10 +7,24 @@ machine and lands in your `Lead Engine` folder, the same place the desktop app u
 
 ## Install
 
+Three ways, pick one:
+
 ```bash
+# A. No install. uv fetches and caches the package the first time a client starts it.
+uvx --from "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen" leadgen-mcp --version
+
+# B. Install once (pipx keeps it isolated; pip works too)
 pipx install "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen"
 leadgen-mcp --version
+
+# C. Docker. Mount a folder so exports and run history survive the container.
+docker run --rm -i -v "$PWD/lead-engine:/data" ghcr.io/dukotah/leadgen leadgen-mcp
 ```
+
+The server is published in the official [MCP Registry](https://registry.modelcontextprotocol.io)
+as **`io.github.Dukotah/leadgen`**, so clients and directories that read the registry
+can install it from there. Cloning the repository gives Claude Code the server
+automatically through the project-level `.mcp.json`.
 
 `pip install "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen"` works too. The
 server speaks MCP over stdio, which is what every client below expects. Options:
@@ -21,13 +35,21 @@ server speaks MCP over stdio, which is what every client below expects. Options:
 **Claude Code**
 
 ```bash
-claude mcp add leadgen -- leadgen-mcp
+claude mcp add leadgen -- uvx --from "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen" leadgen-mcp
+# or, after pipx install:  claude mcp add leadgen -- leadgen-mcp
 ```
 
 **Claude Desktop** (Settings → Developer → Edit Config, `claude_desktop_config.json`):
 
 ```json
 { "mcpServers": { "leadgen": { "command": "leadgen-mcp" } } }
+```
+
+or, with nothing installed but Docker:
+
+```json
+{ "mcpServers": { "leadgen": { "command": "docker",
+    "args": ["run", "--rm", "-i", "-v", "/Users/you/Documents/Lead Engine:/data", "ghcr.io/dukotah/leadgen", "leadgen-mcp"] } } }
 ```
 
 **Cursor** (`.cursor/mcp.json` in a project, or the global one), **Windsurf**
@@ -116,3 +138,13 @@ prints the leads as a JSON array on stdout (the progress log goes to stderr).
 
 The server's `instructions` field repeats the essentials to the model at connect
 time.
+
+## Distribution
+
+Every release publishes three things from GitHub Actions, with no accounts or secrets:
+the desktop apps (with SHA-256 sums and a signed provenance attestation), a
+multi-arch container image at `ghcr.io/dukotah/leadgen` (labelled and attested), and
+an entry in the MCP Registry generated from `server.json` at the repo root. The
+version in `server.json`, `leadgen/_version.py` and `pyproject.toml` must match; a
+test enforces it. The PyPI job in `publish.yml` stays off until the repository
+variable `PYPI_PUBLISH` is `true` and trusted publishing is configured on PyPI.

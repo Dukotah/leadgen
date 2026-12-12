@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leadgen"
-version = "1.4.0"
+version = "1.4.1"
 description = "A universal, key-free local-business lead-generation engine: collect → enrich → score → suppress → export, driven by swappable verticals."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,7 +21,10 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Environment :: Console",
+    "Environment :: Web Environment",
     "Topic :: Office/Business",
+    "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
 ]
 
@@ -66,6 +69,9 @@ Homepage = "https://github.com/Dukotah/leadgen"
 Repository = "https://github.com/Dukotah/leadgen"
 Issues = "https://github.com/Dukotah/leadgen/issues"
 Changelog = "https://github.com/Dukotah/leadgen/blob/main/CHANGELOG.md"
+Documentation = "https://dukotah.github.io/leadgen/"
+"MCP server" = "https://github.com/Dukotah/leadgen/blob/main/docs/MCP.md"
+"Container image" = "https://github.com/Dukotah/leadgen/pkgs/container/leadgen"
 
 [project.scripts]
 leadgen = "leadgen.__main__:main"

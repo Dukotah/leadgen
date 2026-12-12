@@ -84,6 +84,7 @@ jobs:
       contents: write        # create the Release and attach assets
       id-token: write        # sign the provenance attestation
       attestations: write    # store the attestation on the repo
+      actions: write         # start publish.yml (image + MCP Registry) for this tag
     steps:
       - name: Download all binaries
         uses: actions/download-artifact@v8
@@ -122,3 +123,11 @@ jobs:
             assets/LeadEngine-*
             assets/SHA256SUMS.txt
           fail_on_unmatched_files: true
+
+      - name: Publish the container image and the MCP Registry entry
+        # A Release created with GITHUB_TOKEN does not fire other workflows' `release`
+        # triggers, so the hand-off is explicit.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+        run: gh workflow run publish.yml --ref main -f "tag=$TAG"

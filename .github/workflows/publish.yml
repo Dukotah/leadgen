@@ -1,0 +1,181 @@
+name: Publish image + MCP Registry
+
+# Runs after a Release exists for a tag (build.yml hands off here) or by hand.
+#   1. Build the multi-arch container image and push it to ghcr.io/dukotah/leadgen
+#      as :<version> and :latest, labelled for the MCP Registry.
+#   2. Publish server.json to the official MCP Registry (registry.modelcontextprotocol.io)
+#      using this repository's GitHub OIDC identity. No secrets, no accounts.
+#   3. Optional: upload the wheel + sdist to PyPI with trusted publishing. Off until the
+#      repository variable PYPI_PUBLISH is set to "true" (see docs/MCP.md "Distribution").
+#
+# First run only: GitHub may create the new ghcr package as private. The job checks
+# that the image is public before touching the registry and tells you where to flip it.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v1.4.1). Must match server.json and leadgen/_version.py."
+        required: true
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.event.inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+  IMAGE: ghcr.io/dukotah/leadgen
+
+jobs:
+  image:
+    name: Container image → ghcr.io
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: The tag, the package version and server.json must agree
+        id: meta
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          py=$(python3 -c 'import re,pathlib; print(re.search(r"\"([^\"]+)\"", pathlib.Path("leadgen/_version.py").read_text()).group(1))')
+          sj=$(jq -r .version server.json)
+          oci=$(jq -r '.packages[] | select(.registryType=="oci") | .identifier' server.json)
+          echo "tag=$version python=$py server.json=$sj oci=$oci"
+          [ "$version" = "$py" ] && [ "$version" = "$sj" ] && [ "$oci" = "$IMAGE:$version" ] \
+            || { echo "::error::version mismatch between tag, leadgen/_version.py and server.json"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push (linux/amd64 + linux/arm64)
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            io.modelcontextprotocol.server.name=io.github.Dukotah/leadgen
+          annotations: |
+            index:io.modelcontextprotocol.server.name=io.github.Dukotah/leadgen
+            manifest:io.modelcontextprotocol.server.name=io.github.Dukotah/leadgen
+            index:org.opencontainers.image.source=https://github.com/Dukotah/leadgen
+            index:org.opencontainers.image.description=Free, no-key local-business lead generation: GUI, CLI and MCP server
+
+      - name: Attest the image
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Smoke-test the pushed image (MCP server answers over stdio)
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE:${{ steps.meta.outputs.version }}"
+          docker run --rm "$IMAGE:${{ steps.meta.outputs.version }}" leadgen-mcp --version
+          docker run --rm "$IMAGE:${{ steps.meta.outputs.version }}" python -m leadgen --demo --quiet --json-summary --out /tmp/demo | tail -c 200
+
+      - name: The image must be publicly pullable (the registry validates it anonymously)
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:dukotah/leadgen:pull" | jq -r .token)
+          if curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
+               -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+               "https://ghcr.io/v2/dukotah/leadgen/manifests/${{ steps.meta.outputs.version }}"; then
+            echo "public: yes"
+          else
+            echo "::error::ghcr.io/dukotah/leadgen is not public yet. Open https://github.com/users/Dukotah/packages/container/leadgen/settings, set Visibility to Public, then re-run this workflow for $TAG."
+            exit 1
+          fi
+
+  registry:
+    name: MCP Registry entry
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # OIDC login to the registry as this repository's owner
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Authenticate to the MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server.json
+        run: ./mcp-publisher publish
+
+      - name: Show the live entry
+        run: |
+          sleep 5
+          curl -fsS "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.Dukotah/leadgen" \
+            | jq '.servers[] | {name: .server.name, version: .server.version, status: ._meta["io.modelcontextprotocol.registry/official"].status}' || true
+
+  pypi:
+    name: PyPI (trusted publishing; off until PYPI_PUBLISH=true)
+    needs: image
+    if: ${{ vars.PYPI_PUBLISH == 'true' }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade build && python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1

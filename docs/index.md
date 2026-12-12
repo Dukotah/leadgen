@@ -1,34 +1,26 @@
-# leadgen docs
+# Lead Engine (leadgen)
 
-**leadgen** is a universal, key-free local-business lead engine. One pipeline —
-**collect → dedupe → enrich → suppress → score → export** — driven by swappable
-**verticals**. No API keys, no accounts; it runs on your machine and exports a
-CRM-ready CSV plus a color-tiered XLSX.
+**Free, open-source local-business lead generation. No API keys, no accounts, no
+per-lead fees.** A desktop app, a command line and an MCP server for AI agents, all
+reading the same open data (Overture Maps, OpenStreetMap, US government open data,
+the CMS provider registry) and handing your CRM qualified, email-checked leads with
+stable ids.
 
-The full project overview, quick start, and data-source table live in the
-repository **[README](https://github.com/)** (`README.md` at the repo root). Start
-there if you're new.
+- **Download the app:** [latest release](https://github.com/Dukotah/leadgen/releases/latest)
+  (Windows, macOS, Linux).
+- **Give it to an agent:** `claude mcp add leadgen -- uvx --from "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen" leadgen-mcp`,
+  or the container image `ghcr.io/dukotah/leadgen`. Details in [For AI agents (MCP)](MCP.md).
+- **Source and README:** [github.com/Dukotah/leadgen](https://github.com/Dukotah/leadgen).
 
 ## Pages
 
-- **[Cookbook](COOKBOOK.md)** — worked recipes, one real CLI command per use case.
-- **[Add a vertical](ADD_A_VERTICAL.md)** — build your own vertical (a plain
-  dataclass: what to prospect for and how to score it).
-- **[Responsible use](RESPONSIBLE_USE.md)** — per-source licenses, attribution,
-  and anti-spam guidance.
-- **[Roadmap](ROADMAP.md)** — planned build-on improvements.
-- **[Screenshots](SCREENSHOTS.md)** — where to add GUI screenshots/GIFs.
+- **[For AI agents (MCP)](MCP.md)**: tools, client setup, the Python API, the rules the server follows.
+- **[The desktop app](GUI.md)**: every switch and column explained.
+- **[CRM handoff](CRM_HANDOFF.md)**: every output column, how to dedupe and import.
+- **[Cookbook](COOKBOOK.md)**: one real command per use case.
+- **[Add a kind of lead](ADD_A_VERTICAL.md)**: a vertical is a plain dataclass.
+- **[Responsible use](RESPONSIBLE_USE.md)**: licences, attribution, anti-spam.
+- **[Testing](TESTING.md)**, **[Roadmap](ROADMAP.md)**, **[Screenshots](SCREENSHOTS.md)**.
 
-## Run it in one line
-
-```bash
-python -m leadgen --list                                   # show verticals
-python -m leadgen --vertical web_design --market austin_tx --out austin_web
-```
-
-Or see the full pipeline run offline on bundled samples, no network:
-
-```bash
-python -c "from leadgen import get_vertical, run_pipeline; \
-run_pipeline(get_vertical('web_design'), market='(demo)', demo=True)"
-```
+For assistants: [`/llms.txt`](https://dukotah.github.io/leadgen/llms.txt) is the short index and [`/llms-full.txt`](https://dukotah.github.io/leadgen/llms-full.txt)
+is every page in one file.

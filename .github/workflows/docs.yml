@@ -1,0 +1,65 @@
+name: Docs site
+
+# Publishes docs/ as a static site at https://dukotah.github.io/leadgen/ with
+# /llms.txt and /llms-full.txt at the root, so search engines and LLM crawlers get
+# indexable pages instead of only the GitHub repo view.
+# First run: if Pages is not enabled, configure-pages turns it on for this repo
+# (Settings → Pages → Source: GitHub Actions).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "README.md"
+      - "AGENTS.md"
+      - "CHANGELOG.md"
+      - "llms.txt"
+      - "mkdocs.yml"
+      - "scripts/llms_full.py"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install "mkdocs-material>=9.5"
+      - name: Build the site
+        run: |
+          set -euo pipefail
+          mkdocs build --strict --site-dir site
+          cp llms.txt site/llms.txt
+          python scripts/llms_full.py site/llms-full.txt
+          cp server.json site/server.json
+          printf 'User-agent: *\nAllow: /\nSitemap: https://dukotah.github.io/leadgen/sitemap.xml\n' > site/robots.txt
+          ls -la site | head -30
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

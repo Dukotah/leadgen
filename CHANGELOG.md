@@ -4,6 +4,28 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); this project aims for
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-12-12
+
+Distribution only; no behaviour changes. Everything an agent, a directory or a
+search engine needs to find and start Lead Engine without a human in the loop.
+
+### Added
+- **Container image** `ghcr.io/dukotah/leadgen` (amd64 + arm64), built, attested and
+  pushed on every release. Runs the app (`-p 5000:5000`) or the MCP server
+  (`docker run --rm -i … leadgen-mcp`).
+- **MCP Registry entry** `io.github.Dukotah/leadgen`, published from `server.json`
+  on every release via GitHub OIDC. `glama.json` for the Glama directory.
+- **Zero-install agent setup** with `uvx --from "leadgen[mcp] @ git+…" leadgen-mcp`,
+  and a project-level `.mcp.json` so cloning the repo gives Claude Code the server.
+- **Docs site** at https://dukotah.github.io/leadgen/ (Material for MkDocs) with
+  `/llms.txt`, `/llms-full.txt`, `/server.json`, `robots.txt` and a sitemap.
+- `CITATION.cff`, richer PyPI classifiers and project URLs, an optional PyPI
+  trusted-publishing job (off until the `PYPI_PUBLISH` variable is set).
+
+### Changed
+- The Docker image now includes the MCP extra and carries the OCI labels the
+  registry checks.
+
 ## [1.4.0] - 2026-12-11
 
 The "in-house" release: four upgrades that ran in a private fork for months,
@@ -278,7 +300,8 @@ The first release. A universal, **key-free** local-business lead engine.
   GUI end-to-end test. The repo ships **no scraped data** (enforced by
   `.gitignore`).
 
-[1.4.0]: https://github.com/Dukotah/leadgen/compare/v1.3.0...HEAD
+[1.4.1]: https://github.com/Dukotah/leadgen/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Dukotah/leadgen/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Dukotah/leadgen/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Dukotah/leadgen/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Dukotah/leadgen/compare/v1.1.0...v1.1.1

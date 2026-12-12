@@ -1,3 +1,4 @@
+<!-- mcp-name: io.github.Dukotah/leadgen -->
 <p align="center">
   <img src="docs/img/banner.svg" alt="leadgen — free, no-key local-business lead generation" width="100%">
 </p>
@@ -81,16 +82,27 @@ shown. `leadgen-gui --browser` uses your web browser instead of a window, and
 ### 3. For an AI agent
 
 ```bash
+# Nothing to install (needs uv): the client starts the server straight from GitHub
+claude mcp add leadgen -- uvx --from "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen" leadgen-mcp
+
+# Or install it once
 pipx install "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen"
-claude mcp add leadgen -- leadgen-mcp        # Claude Code; other clients in docs/MCP.md
+claude mcp add leadgen -- leadgen-mcp
 ```
+
+It is listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as
+`io.github.Dukotah/leadgen`, and cloning this repo gives Claude Code the server
+automatically through `.mcp.json`. Other clients: [docs/MCP.md](docs/MCP.md).
 
 ### 4. Docker
 
 ```bash
-docker build -t leadgen https://github.com/Dukotah/leadgen.git
-docker run --rm -p 5000:5000 -v "$PWD/lead-engine:/data" leadgen   # then open http://localhost:5000
+docker run --rm -p 5000:5000 -v "$PWD/lead-engine:/data" ghcr.io/dukotah/leadgen   # the app at http://localhost:5000
+docker run --rm -i -v "$PWD/lead-engine:/data" ghcr.io/dukotah/leadgen leadgen-mcp  # the MCP server, for a client config
 ```
+
+Images are built for amd64 and arm64 on every release and carry a signed build
+attestation. `docker build -t leadgen https://github.com/Dukotah/leadgen.git` still works.
 
 ---
 
@@ -140,12 +152,12 @@ no API keys, with the businesses qualified and the emails checked before anythin
 reaches a CRM, and with every run saved where the person can find it.
 
 ```bash
-pipx install "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen"
-claude mcp add leadgen -- leadgen-mcp
+claude mcp add leadgen -- uvx --from "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen" leadgen-mcp
 ```
 
 Claude Desktop, Cursor, Windsurf and Codex take the same server as
-`{"mcpServers": {"leadgen": {"command": "leadgen-mcp"}}}`. The tools:
+`{"mcpServers": {"leadgen": {"command": "leadgen-mcp"}}}` after a `pipx install`,
+or as the Docker image `ghcr.io/dukotah/leadgen`. The tools:
 
 | Tool | Does |
 |---|---|
@@ -339,6 +351,10 @@ Full guidance, per-source licenses, and attribution notes: [`docs/RESPONSIBLE_US
 ---
 
 ## More docs
+
+The same pages as a searchable site: **https://dukotah.github.io/leadgen/** (with
+`/llms.txt` and `/llms-full.txt` for assistants that read documentation).
+
 
 - [`docs/MCP.md`](docs/MCP.md) — the MCP server and Python toolkit for AI agents
 - [`docs/GUI.md`](docs/GUI.md) — the app, step by step, and where everything is stored

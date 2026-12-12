@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use Lead Engine in research or a write-up, please cite it as below."
+title: "Lead Engine (leadgen): free, key-free local-business lead generation"
+type: software
+authors:
+  - name: "Dukotah"
+version: "1.4.1"
+date-released: "2026-12-12"
+license: MIT
+repository-code: "https://github.com/Dukotah/leadgen"
+url: "https://github.com/Dukotah/leadgen"
+keywords:
+  - lead-generation
+  - open-data
+  - overture-maps
+  - openstreetmap
+  - mcp-server
+  - ai-agents

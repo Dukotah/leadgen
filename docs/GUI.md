@@ -165,4 +165,4 @@ for a stopped run.
 - If you must reach it from another machine (a home server), put it behind a VPN or an
   authenticating proxy, and add the name you use to `LEADGEN_ALLOWED_HOSTS`
   (comma-separated). There is no login of its own, so do not expose it to the internet.
-- Reporting a vulnerability: see [SECURITY.md](../SECURITY.md).
+- Reporting a vulnerability: see [SECURITY.md](https://github.com/Dukotah/leadgen/blob/main/SECURITY.md).

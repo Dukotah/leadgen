@@ -20,11 +20,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     LEADGEN_HOST=0.0.0.0 \
     LEADGEN_DATA_DIR=/data
 
+# Published to ghcr.io/dukotah/leadgen on every release (see .github/workflows/publish.yml).
+# The io.modelcontextprotocol label is how the MCP Registry verifies this image belongs
+# to the server entry in server.json; the value must match its "name" exactly.
+LABEL org.opencontainers.image.title="Lead Engine" \
+      org.opencontainers.image.description="Free, no-key local-business lead generation: GUI, CLI and MCP server" \
+      org.opencontainers.image.source="https://github.com/Dukotah/leadgen" \
+      org.opencontainers.image.licenses="MIT" \
+      io.modelcontextprotocol.server.name="io.github.Dukotah/leadgen"
 WORKDIR /app
 
 COPY pyproject.toml README.md LICENSE ./
 COPY leadgen ./leadgen
-RUN pip install ".[gui]" \
+RUN pip install ".[gui,mcp]" \
  && useradd --create-home --uid 10001 leadgen \
  && mkdir -p /data \
  && chown -R leadgen:leadgen /data
@@ -38,4 +46,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
 
 # Default: serve the web GUI. Override CMD to run the CLI, e.g.:
 #   docker run --rm leadgen python -m leadgen --vertical web_design --market austin_tx
+# Default: the web app on :5000. For an MCP client instead:
+#   docker run --rm -i -v "$PWD/lead-engine:/data" ghcr.io/dukotah/leadgen leadgen-mcp
 CMD ["python", "-m", "leadgen.gui", "--serve", "--port", "5000"]
