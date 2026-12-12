@@ -1,0 +1,34 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Dukotah/leadgen",
+  "title": "Lead Engine",
+  "description": "Find local-business leads from free open data: qualified, emails checked, no API keys. Runs locally.",
+  "repository": {
+    "url": "https://github.com/Dukotah/leadgen",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/Dukotah/leadgen/blob/main/docs/MCP.md",
+  "version": "1.4.1",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/dukotah/leadgen:1.4.1",
+      "runtimeHint": "docker",
+      "transport": { "type": "stdio" },
+      "runtimeArguments": [
+        { "type": "named", "name": "--rm" },
+        { "type": "named", "name": "-i" },
+        {
+          "type": "named",
+          "name": "-v",
+          "valueHint": "/path/to/Lead Engine:/data",
+          "description": "Mount a folder so exported CSV/XLSX files and run history survive the container",
+          "isRequired": false
+        }
+      ],
+      "packageArguments": [
+        { "type": "positional", "value": "leadgen-mcp" }
+      ]
+    }
+  ]
+}

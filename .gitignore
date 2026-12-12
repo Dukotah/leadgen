@@ -26,6 +26,10 @@ gui/_output/*
 *.xlsx
 *.jsonl
 *.json
+# ...except the three hand-written config files at the repo root
+!/server.json
+!/.mcp.json
+!/glama.json
 *.parquet
 *.sqlite
 *.vcf

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "leadgen": {
+      "command": "uvx",
+      "args": ["--from", "leadgen[mcp] @ git+https://github.com/Dukotah/leadgen", "leadgen-mcp"]
+    }
+  }
+}
