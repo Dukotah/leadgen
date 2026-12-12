@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG#v}"
-          py=$(python3 -c 'import re,pathlib; print(re.search(r"\"([^\"]+)\"", pathlib.Path("leadgen/_version.py").read_text()).group(1))')
+          py=$(python3 -c 'import runpy; print(runpy.run_path("leadgen/_version.py")["__version__"])')
           sj=$(jq -r .version server.json)
           oci=$(jq -r '.packages[] | select(.registryType=="oci") | .identifier' server.json)
           echo "tag=$version python=$py server.json=$sj oci=$oci"
