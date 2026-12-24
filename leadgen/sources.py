@@ -582,11 +582,11 @@ def _npi_map(res: dict) -> dict | None:
     if not name:
         return None
     addrs = res.get("addresses", []) or []
-    loc = next(
+    loc: dict = next(
         (a for a in addrs if a.get("address_purpose") == "LOCATION"), addrs[0] if addrs else {}
     )
     taxes = res.get("taxonomies", []) or []
-    primary = next((t for t in taxes if t.get("primary")), taxes[0] if taxes else {})
+    primary: dict = next((t for t in taxes if t.get("primary")), taxes[0] if taxes else {})
     line1 = (loc.get("address_1") or "").strip()
     city = (loc.get("city") or "").title()
     return {
